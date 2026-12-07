@@ -8,11 +8,13 @@ model, linked with `[[wiki links]]` and viewable in different ways.
 Your data stays on your machine as a SQLite database plus one readable
 markdown file per item. No cloud, no account, works offline.
 
-> **Status:** the core (milestones 1–7 of 8) is done: storage; capture,
-> notes, linking and the graph; tasks, projects and daily planning; the
-> calendar with repeating events, time blocking and reminders; full-text
-> search and the command palette; the daily note and the weekly review;
-> study periods and courses. Milestone 8 (optional extras) is next. See
+> **Status:** version one is complete (all 8 milestones): storage;
+> capture, notes, linking and the graph; tasks, projects and daily
+> planning; the calendar with repeating events, time blocking and
+> reminders; full-text search and the command palette; the daily note and
+> the weekly review; study periods and courses; and the optional extras:
+> iCal and markdown import/export, read-only calendar subscriptions and an
+> AI assistant that stays off until you configure it. See
 > [Roadmap](#roadmap).
 
 ## Quick start
@@ -48,7 +50,7 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | `Ctrl+K` (also while typing) | Command palette: go to any item, view, tag or date; run actions |
 | `/` | Search everything |
 | `N` | New note |
-| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `U` / `R` / `G` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / stUdy / weekly Review / Graph / Settings |
+| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `U` / `R` / `G` / `S` / `A` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / stUdy / weekly Review / Graph / Settings / Ask (the assistant) |
 | `G` then `J` | Today's daily note (journal) |
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
 | `X`, `D`, `1`–`3`, `M` | On a task: done, due date, priority, move to a project |
@@ -178,7 +180,39 @@ Everything is reachable with one key or one click. Press `?` for the list.
 - **Settings**: language (Finnish / English / follow the browser), theme
   (light / dark / system) and after how many days the weekly review calls
   an undated task stale. Dates are always day.month.year with a 24-hour
-  clock, weeks start on Monday and show ISO week numbers.
+  clock, weeks start on Monday and show ISO week numbers. Settings also
+  holds the AI assistant's status, calendar subscriptions and import/export
+  (below).
+
+### The AI assistant (optional)
+
+Off by default; the app works fully without it. Once you configure a
+provider (see [Configuration](#configuration)), it can:
+
+- **Summarize** a note: *Summarize* on any item with 40+ words. Read the
+  bullet points, then *Add to the note* (appends a *Summary* section) or
+  *Dismiss*.
+- **Suggest links**: the app searches your own data for items related to
+  the note (excluding everything already linked). The model picks up to five
+  with a one-line reason each, and *Link* adds a *related* link.
+- **Answer questions** (`G A`, or *Ask your notes…* in `Ctrl+K`), e.g.
+  *What is due before the exam?* or *Mitä kirjoitin graafialgoritmeista?*
+  The answer is built from your items only and cites them as `[[links]]`.
+  Citations of items that do not exist are turned into plain text.
+
+**What is sent, and when:** nothing, until you press an assistant button.
+Then:
+
+| Action | What goes to the model |
+| --- | --- |
+| Summarize | That item |
+| Suggest links | That item and up to 20 candidates (titles and the first 300 characters of each) |
+| Ask | Your question, up to 12 matching items and your agenda for the next two weeks |
+
+The API key is read from `.env` and never stored, logged or sent to the
+browser. With a local model (e.g. [Ollama](https://ollama.com)), nothing
+leaves your computer at all. Try it on the demo first: `npm run demo` reads
+the same `.env`.
 
 ## Your data
 
@@ -312,6 +346,13 @@ Copy `.env.example` to `.env` (gitignored) and adjust:
 | `SECONDBRAIN_DATA_DIR` | `./data` | Folder for your database and vault |
 | `SECONDBRAIN_PORT` | `4310` | Local port (the server listens on 127.0.0.1 only) |
 | `SECONDBRAIN_TZ` | `Europe/Helsinki` | Home time zone |
+| `SECONDBRAIN_AI_PROVIDER` | *(empty: off)* | `anthropic`, or `openai` for OpenAI and any OpenAI-compatible server (Ollama, LM Studio, llama.cpp) |
+| `SECONDBRAIN_AI_MODEL` | | Model name, e.g. one from your provider's model list, or `llama3.2` for Ollama |
+| `SECONDBRAIN_AI_API_KEY` | | Your key (or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`). Not needed for a local server |
+| `SECONDBRAIN_AI_BASE_URL` | the provider's API | e.g. `http://localhost:11434/v1` for Ollama |
+
+The key belongs only in `.env`, which is gitignored; the pre-commit hook
+also refuses anything that looks like an API key.
 
 ## How it is built
 
@@ -435,4 +476,16 @@ runs.
 | 5 | Search and command palette | ✅ done |
 | 6 | Daily note and weekly review | ✅ done |
 | 7 | Study periods and courses | ✅ done |
-| 8 | Optional: AI assistant, iCal/markdown import-export, calendar sync | next |
+| 8 | Optional: iCal/markdown import-export, read-only calendar subscriptions, AI assistant | ✅ done |
+
+**Left out on purpose** (simplicity first):
+
+- Two-way calendar sync (CalDAV). Subscriptions are read-only; export with
+  `.ics`.
+- Access from the phone. The server listens on 127.0.0.1 only, so your
+  data is never exposed on the network. On the computer it installs as a
+  desktop app (see Quick start).
+- Assistant chat history, embeddings and automatic tagging. Each question
+  stands alone and retrieval uses the built-in full-text index.
+- Multiple users, sharing and cloud sync. It is a single-person, local app;
+  sync the data folder yourself if you want it on two machines.
