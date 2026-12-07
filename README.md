@@ -223,6 +223,35 @@ Problems 1–4, show the recurrence for problem 3.
 - Times are wall-clock times in your home zone (Europe/Helsinki by default),
   so a weekly 10:00 lecture stays at 10:00 across daylight-saving changes.
 
+### Import and export
+
+In **Settings → Import and export**:
+
+- **Export notes:** nothing to do. The `vault/` folder *is* the export:
+  plain markdown with YAML frontmatter, readable by any editor and by
+  Obsidian. Copy it anywhere.
+- **Export the calendar:** *Download calendar (.ics)* gives every event
+  (with repeat rules, exceptions and reminders) and every task with a due
+  date (as VTODO) in one iCalendar file that Google Calendar, Outlook,
+  Apple Calendar and Thunderbird can import. Times carry the
+  `Europe/Helsinki` time zone, so repeating events keep their wall-clock
+  time across daylight saving changes in the other app too. The same file
+  is at http://127.0.0.1:4310/api/export/calendar.ics.
+- **Import:** pick any number of `.ics` and `.md` files at once.
+  - **Calendars:** events and tasks. Time zones are converted, including
+    Outlook's Windows zone names. All-day events, durations, repeat rules,
+    exceptions, moved occurrences, reminders, categories (→ tags) and
+    locations are read. Importing the same file again **updates** what it
+    imported earlier (matched by the calendar's UID) instead of making
+    copies.
+  - **Markdown notes**, e.g. from another Obsidian vault: frontmatter
+    fields are kept, `[[links]]` between imported notes connect, and each
+    note gets its own file in the vault.
+
+  Anything that could not be read is listed under the import button.
+  Repeat rules the app does not support (e.g. hourly) import as a single
+  event, with a note.
+
 ### Privacy
 
 Your notes, tasks and calendar must never end up in git:
