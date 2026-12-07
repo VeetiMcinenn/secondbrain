@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server';
 import { isValidTimeZone } from '../core/time.ts';
 import { Store } from '../storage/store.ts';
 import { createApp } from './app.ts';
+import { keepDailyNotes } from './daily.ts';
 
 export interface ServerConfig {
   dataDir: string;
@@ -27,6 +28,7 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   const version = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version as string;
   const store = new Store({ dataDir: config.dataDir, tz: config.tz });
   store.startWatching();
+  const stopDailyNotes = keepDailyNotes(store);
   const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version });
   const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, (info) => {
     console.log(`Second Brain ${version} → http://127.0.0.1:${info.port}`);
@@ -41,6 +43,7 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
     process.exit(1);
   });
   const close = (): void => {
+    stopDailyNotes();
     server.close();
     store.close();
   };

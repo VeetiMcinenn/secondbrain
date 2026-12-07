@@ -96,11 +96,13 @@ export function TaskRow({
   selected = false,
   onSelect,
   showParent = true,
+  actions,
 }: {
   task: Item;
   selected?: boolean;
   onSelect?: () => void;
   showParent?: boolean;
+  actions?: React.ReactNode;
 }) {
   const s = useStore();
   const { lang, t } = useI18n();
@@ -152,6 +154,7 @@ export function TaskRow({
           ))}
         </div>
       </div>
+      {actions && <div className="row-actions">{actions}</div>}
     </li>
   );
 }

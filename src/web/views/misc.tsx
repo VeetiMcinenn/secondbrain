@@ -14,7 +14,7 @@ import { ago } from '../lib/format.ts';
 export function SettingsView() {
   const s = useStore();
   const { t } = useI18n();
-  const choice = (key: string, options: [string, string][]) => (
+  const choice = (key: string, options: [string | number, string][]) => (
     <div className="segmented">
       {options.map(([value, label]) => (
         <button key={value} className={s.settings[key] === value ? 'active' : ''} onClick={() => store.updateSettings({ [key]: value })}>
@@ -43,6 +43,14 @@ export function SettingsView() {
             ['system', t('settings.system')],
             ['light', t('settings.light')],
             ['dark', t('settings.dark')],
+          ])}
+        </div>
+        <div className="setting">
+          <span>{t('settings.staleDays')}</span>
+          {choice('staleDays', [
+            [7, t('settings.days', { n: 7 })],
+            [14, t('settings.days', { n: 14 })],
+            [30, t('settings.days', { n: 30 })],
           ])}
         </div>
         <NotificationSetting />
@@ -95,7 +103,8 @@ export function ShortcutList() {
     [<Kbd>N</Kbd>, t('shortcuts.new')],
     [<><Kbd>Ctrl</Kbd>+<Kbd>K</Kbd></>, t('shortcuts.palette')],
     [<Kbd>/</Kbd>, t('shortcuts.search')],
-    [<><Kbd>G</Kbd> <Kbd>T</Kbd>/<Kbd>I</Kbd>/<Kbd>N</Kbd>/<Kbd>S</Kbd></>, t('shortcuts.goto')],
+    [<><Kbd>G</Kbd> <Kbd>T</Kbd>/<Kbd>I</Kbd>/<Kbd>K</Kbd>/<Kbd>C</Kbd>/<Kbd>N</Kbd>/<Kbd>P</Kbd>/<Kbd>R</Kbd>/<Kbd>S</Kbd></>, t('shortcuts.goto')],
+    [<><Kbd>G</Kbd> <Kbd>J</Kbd></>, t('shortcuts.daily')],
     [<><Kbd>J</Kbd>/<Kbd>K</Kbd>, <Kbd>↑</Kbd>/<Kbd>↓</Kbd>, <Kbd>Enter</Kbd></>, t('shortcuts.move')],
     [<Kbd>E</Kbd>, t('shortcuts.edit')],
     [<Kbd>[[</Kbd>, t('shortcuts.link')],
