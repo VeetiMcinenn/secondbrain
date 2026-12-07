@@ -13,6 +13,10 @@ import {
   placeMatches,
   placeQueries,
   planQuery,
+  shortEventTitle,
+  showTomorrow,
+  tripsAhead,
+  type CommuteDay,
   type CommuteEvent,
   type CommutePlace,
   type Itinerary,
@@ -177,6 +181,43 @@ describe('commute: routing', () => {
     assert.equal(pickItinerary([], { departAfter: '2026-12-08T08:40' }), null);
     assert.equal(minutesLate(list[3], '2026-12-08T09:10', TZ), 4);
     assert.equal(minutesLate(list[0], '2026-12-08T09:10', TZ), 0);
+  });
+});
+
+describe('commute: on the Today page', () => {
+  const trip = (arriveBy: string | null, end: string | null, past = false) =>
+    ({ kind: 'out', from: null, to: EXACTUM, arriveBy, notBefore: null, next: null, prev: null, itinerary: end ? { start: '', end, minutes: 0, walkMeters: 0, transfers: 0, legs: [] } : null, lateBy: 0, past, error: null, stale: false }) as const;
+  const day = (p: Partial<CommuteDay>): CommuteDay => ({ date: '2026-12-08', home: { label: 'Koti' }, trips: [], unplaced: [], atStart: [], fetchedAt: null, error: null, ...p });
+  const lecture = { title: 'Lecture', start: '2026-12-08T12:15', end: '2026-12-08T14:00', location: 'Exactum, C222' };
+
+  it("moves on to tomorrow once today's trips are done", () => {
+    const today = day({ trips: [trip('2026-12-08T12:10', '2026-12-08T12:05'), trip(null, '2026-12-08T18:30')] });
+    assert.equal(tripsAhead(today, '2026-12-08T08:00').length, 2);
+    assert.equal(tripsAhead(today, '2026-12-08T13:00').length, 1);
+    assert.equal(showTomorrow(today, '2026-12-08T13:00'), false);
+    assert.equal(showTomorrow(today, '2026-12-08T19:00'), true);
+    assert.equal(tripsAhead(day({ trips: [trip('2026-12-08T12:10', null, true)] }), '2026-12-08T08:00').length, 0);
+    // A day with nothing to go to: tomorrow at once.
+    assert.equal(showTomorrow(day({}), '2026-12-08T08:00'), true);
+  });
+
+  it('stays on today to explain events at the starting point or not found', () => {
+    assert.equal(showTomorrow(day({ atStart: [lecture] }), '2026-12-08T08:00'), false);
+    assert.equal(showTomorrow(day({ unplaced: [lecture] }), '2026-12-08T08:00'), false);
+    assert.equal(showTomorrow(day({ atStart: [lecture] }), '2026-12-08T15:00'), true);
+  });
+
+  it("shortens Sisu's event titles", () => {
+    assert.equal(
+      shortEventTitle('TKT10002, Ohjelmoinnin perusteet, Ohjelmoinnin perusteet, Lähiopetus 1.9.–20.10.2026 - Harjoitukset - Ryhmä 3 - Exactum, C222'),
+      'Ohjelmoinnin perusteet, Harjoitukset',
+    );
+    assert.equal(shortEventTitle('MAT11001, Johdatus yliopistomatematiikkaan, Luennot 2026 - Luennot '), 'Johdatus yliopistomatematiikkaan, Luennot');
+    assert.equal(
+      shortEventTitle('TKT10002, Ohjelmoinnin perusteet, Kurssitentti 20.10.2026 - MLTDK, Tietojenkäsittelytiede, Kurssikoetilaisuus (20.10.2026) - MLTDK, Tietojenkäsittelytiede, Kurssikoetilaisuus (20.10.2026) - Exactum, C222'),
+      'Ohjelmoinnin perusteet, Kurssikoetilaisuus (20.10.2026)',
+    );
+    for (const title of ['Csoc ryhmätyö', 'DSA lecture', 'TKT10002 - exam', 'Coffee, cake - and talk']) assert.equal(shortEventTitle(title), title);
   });
 });
 
