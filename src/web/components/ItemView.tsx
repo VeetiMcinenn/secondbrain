@@ -187,6 +187,9 @@ function ItemPage({ item }: { item: Item }) {
           </button>
         )}
         <span className="spacer" />
+        <a className="icon-button" href={`#/graph?focus=${encodeURIComponent(item.id)}`} title={t('item.graph')} aria-label={t('item.graph')}>
+          <Icon name="graph" size={16} />
+        </a>
         <button className="button ghost" onClick={() => setEditing((v) => !v)} title={editing ? 'Esc' : 'E'}>
           <Icon name={editing ? 'eye' : 'edit'} size={15} /> {editing ? t('item.done') : t('item.edit')}
         </button>

@@ -13,8 +13,10 @@ import { DayPlanner } from './views/DayPlanner.tsx';
 import { SearchView } from './views/SearchView.tsx';
 import { DailyNoteCard, JournalDay, JournalRoute, openJournal, ReviewNudge } from './views/DailyNote.tsx';
 import { ReviewView } from './views/ReviewView.tsx';
+import { GraphView } from './views/GraphView.tsx';
 import { commandProviders } from './components/CommandPalette.tsx';
 import { store } from './app/store.ts';
+import { navigate } from './app/router.ts';
 import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
 import { todaySections } from './views/TodayView.tsx';
@@ -66,3 +68,21 @@ todaySections.splice(todaySections.findIndex((x) => x.key === 'planner'), 0, { k
 commandProviders.push((_ctx, { t }, other) => [
   { id: 'daily-note', label: t('palette.daily'), keywords: [other.t('palette.daily'), 'journal', 'päiväkirja'], icon: 'book', keys: 'G J', run: () => openJournal(store.today()) },
 ]);
+
+// ── Graph view: how ideas connect ────────────────────────────────────
+NAV.splice(NAV.findIndex((n) => n.path === '/search'), 0, { path: '/graph', icon: 'graph', label: 'nav.graph', keys: 'G G' });
+routes.graph = (route) => <GraphView route={route} />;
+gotoKeys.g = '/graph';
+commandProviders.push((ctx, { t }, other) => {
+  const item = ctx.route.parts[0] === 'item' ? store.get(ctx.route.parts[1]) : undefined;
+  if (!item) return [];
+  return [
+    {
+      id: 'item-graph',
+      label: t('palette.graph', { title: item.title }),
+      keywords: [other.t('palette.graph', { title: item.title }), 'graph', 'verkko'],
+      icon: 'graph',
+      run: () => navigate(`/graph?focus=${encodeURIComponent(item.id)}`),
+    },
+  ];
+});
