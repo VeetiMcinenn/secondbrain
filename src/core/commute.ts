@@ -97,7 +97,9 @@ export interface CommuteDay {
   home: { label: string } | null;
   trips: Trip[];
   /** Events whose place could not be found on the map. */
-  unplaced: { title: string; start: string; location: string }[];
+  unplaced: CommuteEvent[];
+  /** Events at the starting point itself: no trip needed. */
+  atStart: CommuteEvent[];
   fetchedAt: string | null;
   /** Why the latest update failed (older plans may still be included). */
   error: string | null;
@@ -419,6 +421,35 @@ export function pickItinerary(list: Itinerary[], want: { arriveBy?: string | nul
   }
   const earliest = Math.min(...ok.map((i) => minutes(i.end)));
   return ok.filter((i) => minutes(i.end) <= earliest + 2).sort((a, b) => fewer(a, b) || minutes(a.end) - minutes(b.end))[0];
+}
+
+/** Trips still to come: not over, and not arrived yet. */
+export function tripsAhead(day: CommuteDay, nowLocal: string): Trip[] {
+  return day.trips.filter((trip) => !trip.past && (trip.itinerary ? trip.itinerary.end > nowLocal : (trip.arriveBy ?? trip.notBefore ?? '') > nowLocal));
+}
+
+/**
+ * Whether the Today page should move on to tomorrow's commute: once today's
+ * trips are done, or when today has none and nothing still to come needs
+ * explaining (events at the starting point, places not found).
+ */
+export function showTomorrow(today: CommuteDay, nowLocal: string): boolean {
+  if (tripsAhead(today, nowLocal).length > 0) return false;
+  if (today.trips.length > 0) return true;
+  return ![...(today.atStart ?? []), ...today.unplaced].some((e) => (e.end ?? e.start) > nowLocal);
+}
+
+/**
+ * Sisu's event titles are long ("TKT20006, Ohjelmistotuotanto,
+ * Ohjelmistotuotanto, Lähiopetus 26.10.–13.12.2026 - Luennot - Luennot -
+ * Exactum, B123"); the course and the kind of teaching are enough here:
+ * "Ohjelmistotuotanto, Luennot". Other titles stay as they are.
+ */
+export function shortEventTitle(title: string): string {
+  const m = /^[A-ZÅÄÖ]{2,6}-?[A-Z]{0,2}\d{2,6}[A-Z]?,\s*([^,]+?)\s*,[^]*?\s-\s(.+?)(?:\s-\s|$)/u.exec(title);
+  if (!m) return title;
+  // Exams name the organiser first: "MLTDK, Tietojenkäsittelytiede, Kurssikoetilaisuus (15.12.2026)".
+  return `${m[1].trim()}, ${m[2].split(',').pop()!.trim()}`;
 }
 
 /** How many minutes after the event's start an itinerary arrives (0 when on time). */

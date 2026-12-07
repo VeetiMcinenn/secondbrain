@@ -51,7 +51,8 @@ describe('commute service', () => {
       ['Exactum, C222', 'Café Regatta', '14:31', '14:53', 0, false, null],
       ['Café Regatta', 'home', '16:01', '16:23', 0, false, null],
     ]);
-    assert.deepEqual(day.unplaced, [{ title: 'Dinner', start: '2026-12-14T18:30', location: 'Ravintola Olematon' }]);
+    assert.deepEqual(day.unplaced, [DAY[4]]);
+    assert.deepEqual(day.atStart, []);
     assert.equal(day.error, null);
     assert.deepEqual(day.home, { label: HOME.label });
     assert.deepEqual(day.trips[0].next, { title: 'DSA lecture', start: '2026-12-14T10:15' });
@@ -70,6 +71,15 @@ describe('commute service', () => {
     assert.match(plans[0], /latestArrival: "2026-12-14T10:10\+02:00"/);
     assert.match(plans[2], /earliestDeparture: "2026-12-14T16:00\+02:00"/);
     assert.ok(!plans.join('').includes('60.17934'));
+  });
+
+  it('needs no trips for events at the starting point', async () => {
+    const fake = fakeDigitransit();
+    const exactum = { label: 'Exactum, Pietari Kalmin katu 5, Helsinki', lat: 60.20471, lon: 24.96211 };
+    const day = await service(fake).day('2026-12-14', DAY.slice(0, 2), exactum, 5);
+    assert.deepEqual([day.trips, day.unplaced], [[], []]);
+    assert.deepEqual(day.atStart, DAY.slice(0, 2));
+    assert.equal(fake.calls.filter((c) => c.query).length, 0, 'nothing to plan');
   });
 
   it('looks each place up once, also after a restart', async () => {
@@ -190,7 +200,7 @@ describe('commute over the API', () => {
 
     // Nothing is planned (or sent) without a starting point.
     let res = await call(app, 'GET', '/api/commute?date=2026-12-14');
-    assert.deepEqual(await res.json(), { date: '2026-12-14', home: null, trips: [], unplaced: [], fetchedAt: null, error: null });
+    assert.deepEqual(await res.json(), { date: '2026-12-14', home: null, trips: [], unplaced: [], atStart: [], fetchedAt: null, error: null });
     assert.equal(fake.calls.length, 0);
 
     // The starting point and margin are checked when saved.

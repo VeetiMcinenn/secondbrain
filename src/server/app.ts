@@ -251,7 +251,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     const settings = store.settings();
     const home = homeFromSettings(settings.commuteHome);
     // Nothing is sent anywhere before a starting point is chosen.
-    if (!home) return c.json({ date, home: null, trips: [], unplaced: [], fetchedAt: null, error: null });
+    if (!home) return c.json({ date, home: null, trips: [], unplaced: [], atStart: [], fetchedAt: null, error: null });
     const events = eventsForDay(store.all(), subscriptions?.occurrences(date, date) ?? [], date, store.tz);
     return c.json(await commute.day(date, events, home, marginFromSettings(settings.commuteMargin)));
   });

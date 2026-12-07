@@ -295,6 +295,9 @@ transport:
   Exactum, and Apple Calendar places by their street address. Places that
   cannot be found in the HSL area are listed under the trips; a street
   address in the event's place fixes that.
+- Subscribed calendars count too, such as your Sisu timetable. Sisu's long
+  event titles are shortened on the card to the course and the kind of
+  teaching (*Ohjelmistotuotanto, Luennot*).
 
 **Set up** (once):
 
@@ -303,8 +306,11 @@ transport:
    open *Products → Digitransit developer API → Subscribe*, and copy the key
    from *Profile*.
 2. Add it to `.env` as `SECONDBRAIN_DIGITRANSIT_KEY=…` and restart the app.
-3. Choose your starting point (usually home) on the Today card or in
-   *Settings → Commute (HSL)*.
+3. Choose your **home** as the starting point, on the Today card or in
+   *Settings → Commute (HSL)*. Events within about 250 m of it count as
+   being there and need no trip, so pick home rather than school; the card
+   says so when all of a day's events are at the starting point, and always
+   shows where the trips start from.
 
 **What is sent, and when:** nothing before you choose a starting point. Then
 Digitransit gets each event's place text once (the answer is kept in

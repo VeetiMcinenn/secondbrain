@@ -3,7 +3,7 @@
 // GET /api/commute, which plans with Digitransit). After the day's last trip
 // it shows tomorrow's. Settings → Commute holds the starting point.
 import { useEffect, useState } from 'react';
-import { homeFromSettings, marginFromSettings, type CommuteDay, type CommuteHome, type Leg, type Trip } from '../../core/commute.ts';
+import { homeFromSettings, marginFromSettings, shortEventTitle, showTomorrow, tripsAhead, type CommuteDay, type CommuteHome, type Leg, type Trip } from '../../core/commute.ts';
 import { addDays, minutesBetween, msToLocal } from '../../core/time.ts';
 import { api } from '../app/api.ts';
 import { useNow } from '../app/hooks.ts';
@@ -46,10 +46,6 @@ function useCommuteDay(date: string | null, refresh: string): { day: CommuteDay 
   return state.date === date ? state : { day: latest.get(date) ?? null, error: null };
 }
 
-/** Still to come: not over, and not yet arrived. */
-const ahead = (trip: Trip, nowLocal: string): boolean =>
-  !trip.past && (trip.itinerary ? trip.itinerary.end > nowLocal : (trip.arriveBy ?? trip.notBefore ?? '') > nowLocal);
-
 /** Today page: on when a Digitransit key is set; asks for the starting point first. */
 export function CommuteCard() {
   const s = useStore();
@@ -67,20 +63,21 @@ function CommutePanel({ home }: { home: CommuteHome }) {
   const today = s.today();
   const refresh = `${home.lat},${home.lon},${marginFromSettings(s.settings.commuteMargin)},${s.version}`;
   const todays = useCommuteDay(today, refresh);
-  const todayTrips = (todays.day?.trips ?? []).filter((trip) => ahead(trip, nowLocal));
-  // After the day's last trip, or on a day without any: tomorrow's.
-  const showTomorrow = !!todays.day && todayTrips.length === 0;
-  const tomorrows = useCommuteDay(showTomorrow ? addDays(today, 1) : null, refresh);
-  const shown = showTomorrow ? tomorrows : todays;
-  const trips = showTomorrow ? (tomorrows.day?.trips ?? []).filter((trip) => !trip.past) : todayTrips;
+  // After the day's last trip, or on a day with nothing to go to: tomorrow's.
+  const tomorrow = !!todays.day && showTomorrow(todays.day, nowLocal);
+  const tomorrows = useCommuteDay(tomorrow ? addDays(today, 1) : null, refresh);
+  const shown = tomorrow ? tomorrows : todays;
   const day = shown.day;
-  const error = shown.error ?? day?.error ?? null;
-  const unplaced = (showTomorrow ? day?.unplaced : todays.day?.unplaced) ?? [];
+  const trips = day ? (tomorrow ? day.trips.filter((trip) => !trip.past) : tripsAhead(day, nowLocal)) : [];
+  // Today's failure stays visible after moving on to tomorrow.
+  const error = shown.error ?? day?.error ?? (tomorrow ? (todays.error ?? todays.day?.error ?? null) : null);
+  const unplaced = day?.unplaced ?? [];
+  const atStart = trips.length === 0 ? (day?.atStart ?? []) : [];
 
   return (
     <section className="panel commute">
       <h3>
-        <Icon name="bus" size={14} /> {t(showTomorrow ? 'commute.tomorrow' : 'commute.today')}
+        <Icon name="bus" size={14} /> {t(tomorrow ? 'commute.tomorrow' : 'commute.today')}
         <span className="spacer" />
         {day?.fetchedAt && <span className="muted small">HSL · {ago(day.fetchedAt, now, lang, today, s.tz)}</span>}
       </h3>
@@ -88,17 +85,26 @@ function CommutePanel({ home }: { home: CommuteHome }) {
       {trips.length > 0 && (
         <ol className="trips">
           {trips.map((trip, i) => (
-            <TripRow key={`${trip.kind}|${trip.arriveBy ?? trip.notBefore}`} trip={trip} first={i === 0 && !showTomorrow} nowLocal={nowLocal} />
+            <TripRow key={`${trip.kind}|${trip.arriveBy ?? trip.notBefore}`} trip={trip} first={i === 0 && !tomorrow} nowLocal={nowLocal} />
           ))}
         </ol>
       )}
-      {day && trips.length === 0 && showTomorrow && <p className="muted">{t('commute.noneTomorrow')}</p>}
+      {day && trips.length === 0 && atStart.length > 0 && (
+        // Everything is at the starting point: say so (a school picked as the start looks like this).
+        <p>
+          {t(tomorrow ? 'commute.atStartTomorrow' : 'commute.atStartToday', { place: home.label })} <a href="#/settings">{t('commute.startHint')}</a>
+        </p>
+      )}
+      {day && trips.length === 0 && atStart.length === 0 && tomorrow && <p className="muted">{t('commute.noneTomorrow')}</p>}
       {unplaced.length > 0 && (
         <p className="muted small">
-          {t('commute.unplaced', { places: unplaced.map((u) => `“${u.location.split('\n')[0]}” (${u.title})`).join(', ') })}
+          {t('commute.unplaced', { places: unplaced.map((u) => `“${u.location.split('\n')[0]}” (${shortEventTitle(u.title)})`).join(', ') })}
         </p>
       )}
       {error && <p className="warn-text small">{t('commute.failed', { error })}</p>}
+      <p className="commute-from muted small">
+        {t('commute.fromLine', { place: home.label })} · <a href="#/settings">{t('commute.change')}</a>
+      </p>
     </section>
   );
 }
@@ -122,8 +128,8 @@ function TripRow({ trip, first, nowLocal }: { trip: Trip; first: boolean; nowLoc
       </div>
       <p className="trip-sub">
         {it && t('commute.arrive', { time: timeLabel(it.end, lang) })}
-        {trip.next && ` · ${t('commute.for', { title: trip.next.title, time: timeLabel(trip.next.start, lang) })}`}
-        {!trip.next && trip.prev && ` · ${t('commute.after', { title: trip.prev.title })}`}
+        {trip.next && ` · ${t('commute.for', { title: shortEventTitle(trip.next.title), time: timeLabel(trip.next.start, lang) })}`}
+        {!trip.next && trip.prev && ` · ${t('commute.after', { title: shortEventTitle(trip.prev.title) })}`}
         {trip.lateBy > 0 && <span className="warn-text"> · {t('commute.late', { n: trip.lateBy })}</span>}
         {trip.stale && ` · ${t('commute.stale')}`}
       </p>
