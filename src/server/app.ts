@@ -1,10 +1,12 @@
 // HTTP API over the store. Listens on 127.0.0.1 only; requests must be
 // addressed to this machine (guards against DNS rebinding) and writes must be
-// same-origin JSON (guards against other websites posting to it).
+// same-origin JSON (guards against other websites posting to it). Requests
+// from the phone (Tailscale) come in on a second listener and need a sign-in.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { ValidationError } from '../core/items.ts';
 import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../storage/store.ts';
@@ -16,6 +18,7 @@ import { HueCommandError } from '../core/hue.ts';
 import { CommuteError, type CommuteService } from './commute.ts';
 import { eventsForDay, homeFromSettings, marginFromSettings } from '../core/commute.ts';
 import { isDate } from '../core/time.ts';
+import { loginLanguage, loginPage, SESSION_COOKIE, SESSION_DAYS, type RemoteAccess } from './remote.ts';
 
 export interface AppOptions {
   store: Store;
@@ -33,29 +36,55 @@ export interface AppOptions {
   hue?: HueService;
   /** HSL commute planning (optional). */
   commute?: CommuteService;
+  /** Phone access through Tailscale (optional). */
+  remote?: RemoteAccess;
 }
 
-export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue, commute }: AppOptions): Hono {
-  const app = new Hono();
+/** Set by the phone listener (main.ts) on every request it forwards. */
+export interface AppBindings {
+  remote?: boolean;
+}
+
+export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue, commute, remote }: AppOptions): Hono<{ Bindings: AppBindings }> {
+  const app = new Hono<{ Bindings: AppBindings }>();
   /** Settings as the browser sees them: without subscription addresses. */
   const publicSettings = (): Record<string, unknown> => {
     const { subscriptions: _hidden, ...rest } = store.settings();
     return rest;
   };
   const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]);
+  // The phone listener answers only to the tailnet address, and everything on it
+  // needs a sign-in except the files the sign-in page and "Add to Home Screen" use.
+  const remoteHosts = remote?.hosts() ?? new Set<string>();
+  const publicFiles = new Set(['/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/sw.js']);
 
   app.use('*', async (c, next) => {
+    const viaRemote = c.env?.remote === true;
+    const hosts = viaRemote ? remoteHosts : allowedHosts;
     const host = new URL(c.req.url).host;
-    if (!allowedHosts.has(host)) return c.text('Forbidden host', 403);
+    if (!hosts.has(host)) return c.text('Forbidden host', 403);
     const method = c.req.method;
     if (method !== 'GET' && method !== 'HEAD') {
       const origin = c.req.header('origin');
-      if (origin && origin !== 'null' && !allowedHosts.has(safeHost(origin))) {
+      if (origin && origin !== 'null' && !hosts.has(safeHost(origin))) {
         return c.json({ error: 'Cross-origin request refused' }, 403);
       }
       const hasBody = method === 'POST' || method === 'PATCH' || method === 'PUT';
       if (hasBody && !(c.req.header('content-type') ?? '').startsWith('application/json')) {
         return c.json({ error: 'Expected Content-Type: application/json' }, 415);
+      }
+    }
+    if (viaRemote) {
+      // Tailscale Funnel would put the address on the public internet: never answer those.
+      if (c.req.header('tailscale-funnel-request')) return c.text('Second Brain is not available on the public internet', 403);
+      const path = c.req.path;
+      if (!remote?.verify(getCookie(c, SESSION_COOKIE)) && !publicFiles.has(path) && path !== '/api/remote/login') {
+        c.header('cache-control', 'no-store');
+        if (path.startsWith('/api/')) return c.json({ error: 'Sign in with your passcode first', login: true }, 401);
+        if (method === 'GET' && !path.startsWith('/assets/')) {
+          return c.html(loginPage(loginLanguage(store.settings().language, c.req.header('accept-language'))), 401);
+        }
+        return c.text('Sign in first', 401);
       }
     }
     await next();
@@ -90,6 +119,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
       ai: assistant?.info() ?? { enabled: false },
       hue: hue?.info() ?? { enabled: false },
       commute: commute?.info() ?? { enabled: false },
+      remote: remote?.info(c.env?.remote === true) ?? { enabled: false },
       version,
     }),
   );
@@ -352,6 +382,28 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
   });
 
   app.post('/api/reconcile', (c) => c.json(as(c, () => store.reconcile())));
+
+  // ── Phone access (Tailscale): sign in and out on the phone listener ──
+  app.post('/api/remote/login', async (c) => {
+    if (c.env?.remote !== true || !remote) return c.json({ error: 'Not found' }, 404);
+    const body = await json(c);
+    const result = remote.login(typeof body.passcode === 'string' ? body.passcode : '');
+    if ('token' in result) {
+      setCookie(c, SESSION_COOKIE, result.token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_DAYS * 86_400 });
+      return c.body(null, 204);
+    }
+    if (result.error === 'locked') {
+      c.header('retry-after', String(result.retryAfter));
+      return c.json({ error: 'Too many wrong passcodes. Try again later.', retryAfter: result.retryAfter }, 429);
+    }
+    return c.json({ error: 'Wrong passcode', triesLeft: result.triesLeft }, 401);
+  });
+
+  app.post('/api/remote/logout', (c) => {
+    if (c.env?.remote !== true) return c.json({ error: 'Not found' }, 404);
+    deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' });
+    return c.body(null, 204);
+  });
 
   // Live updates for open windows (other windows' edits, files changed outside the app).
   app.get('/api/events', (c) =>
