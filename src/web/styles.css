@@ -2560,3 +2560,70 @@ a.plain {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+
+/* ── Calendar subscriptions (milestone 8) ─────────────────────────── */
+
+.cal-block.external,
+.cal-chip.external {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--c) 10%, transparent) 6px 12px);
+  cursor: pointer;
+}
+.cal-block.external {
+  border-left-style: dashed;
+}
+.external-name {
+  color: var(--muted);
+}
+.external-name::after {
+  content: ' ·';
+}
+.external-event h2 {
+  margin: 6px 0 10px;
+}
+.external-event p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+.external-event .external-description {
+  display: block;
+  white-space: pre-wrap;
+  color: var(--muted);
+  max-height: 200px;
+  overflow: auto;
+}
+.subscription-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0 6px;
+}
+.subscription-form input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.subscription-form input[type='url'] {
+  flex-basis: 300px;
+}
+.swatches {
+  display: flex;
+  gap: 5px;
+}
+.swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--c);
+  padding: 0;
+  cursor: pointer;
+}
+.swatch.active {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--bg);
+}
+.subscriptions .row .course-dot {
+  margin: 0 2px;
+}

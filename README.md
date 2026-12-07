@@ -187,6 +187,7 @@ Everything lives in one folder (default `data/`, gitignored):
 ```
 data/
 ├── secondbrain.db        structure, links, search indexes (SQLite)
+├── subscriptions/        last copy of each subscribed calendar (.ics)
 └── vault/                one markdown file per item
     ├── Inbox/            captured, not yet filed
     ├── Notes/  Tasks/  Events/  Projects/  People/  Resources/
@@ -251,6 +252,29 @@ In **Settings → Import and export**:
   Anything that could not be read is listed under the import button.
   Repeat rules the app does not support (e.g. hourly) import as a single
   event, with a note.
+
+### Calendar subscriptions (read-only sync)
+
+**Settings → Calendar subscriptions** shows another calendar next to yours:
+a university timetable, a team calendar, or your Google/Outlook calendar.
+Paste its iCal address (`https://…` or `webcal://…`; in Google Calendar:
+*Settings → your calendar → Secret address in iCal format*) and pick a
+colour.
+
+- It is **read-only and one-way**. The app fetches the feed at start and
+  every 30 minutes (or on *Refresh now*). Nothing is ever sent back.
+- Subscribed events are **not items.** They appear striped in the calendar,
+  the agenda and Today's agenda, but they are not written to the vault and
+  cannot be moved or edited. Click one and choose *Copy to my calendar* to
+  make your own event you can link notes to.
+- **Works offline.** The last copy of each feed is kept in
+  `data/subscriptions/`, so the events stay visible without a network.
+- **Privacy.** Feed addresses often contain a secret token. They are stored
+  only in the local database (not in the vault files, and never in git),
+  and the browser is only shown the host name.
+
+Other apps on the same computer (Thunderbird, Outlook) can subscribe the
+other way, to `http://127.0.0.1:4310/api/export/calendar.ics`.
 
 ### Privacy
 

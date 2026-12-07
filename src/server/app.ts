@@ -8,6 +8,7 @@ import { streamSSE } from 'hono/streaming';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { ValidationError } from '../core/items.ts';
 import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../storage/store.ts';
+import { displayUrl, type Subscriptions } from './subscriptions.ts';
 
 export interface AppOptions {
   store: Store;
@@ -15,10 +16,17 @@ export interface AppOptions {
   /** Built web app (dist/web). Served at / when present. */
   staticDir?: string;
   version?: string;
+  /** Read-only calendar subscriptions (left out in tests that do not need them). */
+  subscriptions?: Subscriptions;
 }
 
-export function createApp({ store, port, staticDir, version = 'dev' }: AppOptions): Hono {
+export function createApp({ store, port, staticDir, version = 'dev', subscriptions }: AppOptions): Hono {
   const app = new Hono();
+  /** Settings as the browser sees them: without subscription addresses. */
+  const publicSettings = (): Record<string, unknown> => {
+    const { subscriptions: _hidden, ...rest } = store.settings();
+    return rest;
+  };
   const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]);
 
   app.use('*', async (c, next) => {
@@ -61,7 +69,7 @@ export function createApp({ store, port, staticDir, version = 'dev' }: AppOption
     c.json({
       items: store.all(),
       links: store.links(),
-      settings: store.settings(),
+      settings: publicSettings(),
       tz: store.tz,
       today: store.today(),
       version,
@@ -145,6 +153,46 @@ export function createApp({ store, port, staticDir, version = 'dev' }: AppOption
 
   app.get('/api/tags', (c) => c.json(store.tagCounts()));
 
+  // ── Read-only calendar subscriptions ────────────────────────────────
+  const subs = () => {
+    if (!subscriptions) throw new NotFoundError('calendar subscriptions are not available');
+    return subscriptions;
+  };
+  const describe = (s: Subscriptions) =>
+    s.list().map((sub) => ({ id: sub.id, name: sub.name, color: sub.color, enabled: sub.enabled, address: displayUrl(sub.url), status: s.statusOf(sub.id) }));
+  app.get('/api/subscriptions', (c) => c.json(describe(subs())));
+  app.post('/api/subscriptions', async (c) => {
+    try {
+      await subs().add(await json(c));
+    } catch (err) {
+      if (err instanceof NotFoundError) throw err;
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    return c.json(describe(subs()), 201);
+  });
+  app.patch('/api/subscriptions/:id', async (c) => {
+    try {
+      subs().update(c.req.param('id'), await json(c));
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 404);
+    }
+    return c.json(describe(subs()));
+  });
+  app.delete('/api/subscriptions/:id', (c) => {
+    subs().remove(c.req.param('id'));
+    return c.json(describe(subs()));
+  });
+  app.post('/api/subscriptions/refresh', async (c) => {
+    await subs().refreshAll();
+    return c.json(describe(subs()));
+  });
+  app.get('/api/subscriptions/events', (c) => {
+    const from = c.req.query('from') ?? '';
+    const to = c.req.query('to') ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return c.json({ error: 'expected from and to as YYYY-MM-DD' }, 400);
+    return c.json(subscriptions ? subscriptions.occurrences(from, to) : []);
+  });
+
   app.get('/api/export/calendar.ics', (c) => {
     c.header('content-type', 'text/calendar; charset=utf-8');
     c.header('content-disposition', 'attachment; filename="second-brain.ics"');
@@ -187,9 +235,14 @@ export function createApp({ store, port, staticDir, version = 'dev' }: AppOption
     });
   });
 
-  app.get('/api/settings', (c) => c.json(store.settings()));
+  app.get('/api/settings', (c) => c.json(publicSettings()));
 
-  app.patch('/api/settings', async (c) => c.json(store.updateSettings(await json(c))));
+  app.patch('/api/settings', async (c) => {
+    // Subscriptions have their own endpoints (their addresses can hold secrets).
+    const { subscriptions: _ignored, ...patch } = await json(c);
+    store.updateSettings(patch);
+    return c.json(publicSettings());
+  });
 
   app.post('/api/reconcile', (c) => c.json(as(c, () => store.reconcile())));
 

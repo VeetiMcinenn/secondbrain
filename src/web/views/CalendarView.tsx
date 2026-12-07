@@ -13,8 +13,11 @@ import { DateInput } from '../components/DateInput.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { DueChip, PriorityFlag, TaskCheckbox, useComplete } from '../components/tasks.tsx';
 import { EmptyState, Modal } from '../components/ui.tsx';
+import { openExternal, useExternalEntries } from '../components/external.tsx';
+import { PALETTE } from '../lib/colors.ts';
 import {
   calendarEntries,
+  compareEntries,
   coversDay,
   hhmm,
   layoutDay,
@@ -43,22 +46,13 @@ const MONTH_LIMIT = 4;
 const LAST_VIEW = 'sb.calendar.view';
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 0];
 
-/** Colours that items (or their course/project) can pick with props.color. */
-export const PALETTE: Record<string, string> = {
-  blue: '#3b82f6',
-  violet: '#8b5cf6',
-  green: '#10b981',
-  orange: '#f59e0b',
-  red: '#ef4444',
-  teal: '#14b8a6',
-  pink: '#ec4899',
-  gray: '#6b7280',
-};
+export { PALETTE } from '../lib/colors.ts';
 
 /** What is being dragged (dataTransfer cannot be read during dragover). */
 let drag: { entry?: CalEntry; task?: Item; grab: number; length: number } | null = null;
 
 function colorOf(entry: CalEntry): string {
+  if (entry.external) return PALETTE[entry.external.color] ?? 'var(--muted)';
   const own = entry.item.props.color;
   const inherited = store.get(entry.item.parentId)?.props.color;
   const name = typeof own === 'string' ? own : typeof inherited === 'string' ? inherited : '';
@@ -69,6 +63,22 @@ function colorOf(entry: CalEntry): string {
 
 const entryLength = (entry: CalEntry): number => (entry.allDay ? 60 : Math.max(15, minutesBetween(entry.start, entry.end, store.tz)));
 const isTaskEntry = (entry: CalEntry): boolean => (entry.kind === 'due' || entry.kind === 'block') && !entry.ghost;
+
+/** Open an entry: your own items get their page, subscription events a details dialog. */
+function openEntry(entry: CalEntry): void {
+  if (entry.external) openExternal(entry);
+  else navigate(itemPath(entry.item.id));
+}
+
+/** Your own entries plus the events of calendar subscriptions, in order. */
+function useEntries(from: string, to: string): CalEntry[] {
+  const s = useStore();
+  const external = useExternalEntries(from, to);
+  return useMemo(
+    () => (external.length ? [...calendarEntries(s.items.values(), from, to, s.tz), ...external].sort(compareEntries) : calendarEntries(s.items.values(), from, to, s.tz)),
+    [s.version, from, to, external],
+  );
+}
 
 export function CalendarView({ route }: { route: Route }) {
   const s = useStore();
@@ -88,7 +98,7 @@ export function CalendarView({ route }: { route: Route }) {
   const days = view === 'agenda' ? [] : viewDays(view, date, startOfWeek);
   const from = view === 'agenda' ? date : days[0];
   const to = view === 'agenda' ? addDays(date, AGENDA_DAYS - 1) : days[days.length - 1];
-  const entries = useMemo(() => calendarEntries(s.items.values(), from, to, s.tz), [s.version, from, to]);
+  const entries = useEntries(from, to);
 
   /** Apply a change; for a repeating event, ask first whether it is for one occurrence or all. */
   const apply = (entry: CalEntry, make: (scope: Scope) => Change | null) => {
@@ -342,7 +352,7 @@ function Block({
   const end = bottom ?? placed.bottom;
   const height = Math.max(18, (end - placed.top) * PX - 2);
   const location = typeof entry.item.props.location === 'string' ? entry.item.props.location : '';
-  const resizable = !entry.ghost && (entry.kind === 'event' || entry.kind === 'block') && entry.end.slice(0, 10) === date;
+  const resizable = !entry.ghost && !entry.external && (entry.kind === 'event' || entry.kind === 'block') && entry.end.slice(0, 10) === date;
   const endLabel = bottom !== null ? hhmm(bottom) : entry.end;
 
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -375,7 +385,7 @@ function Block({
 
   return (
     <div
-      className={`cal-block kind-${entry.kind}${entry.done ? ' done' : ''}${entry.ghost ? ' ghost' : ''}${height < 36 ? ' short' : ''}`}
+      className={`cal-block kind-${entry.kind}${entry.done ? ' done' : ''}${entry.ghost ? ' ghost' : ''}${entry.external ? ' external' : ''}${height < 36 ? ' short' : ''}`}
       style={
         {
           top: placed.top * PX,
@@ -385,7 +395,7 @@ function Block({
           '--c': colorOf(entry),
         } as CSSProperties
       }
-      draggable={!entry.ghost && bottom === null}
+      draggable={!entry.ghost && !entry.external && bottom === null}
       onDragStart={(e) => {
         drag = { entry, grab: (e.clientY - e.currentTarget.getBoundingClientRect().top) / PX, length: placed.bottom - placed.top };
         e.dataTransfer.effectAllowed = 'move';
@@ -394,9 +404,9 @@ function Block({
       onDragEnd={() => (drag = null)}
       onClick={(e) => {
         e.stopPropagation();
-        navigate(itemPath(entry.item.id));
+        openEntry(entry);
       }}
-      title={entry.ghost ? t('calendar.repeatsLater') : `${entry.item.title}${location ? ` · ${location}` : ''}`}
+      title={entry.ghost ? t('calendar.repeatsLater') : `${entry.item.title}${location ? ` · ${location}` : ''}${entry.external ? ` · ${entry.external.name}` : ''}`}
     >
       <div className="cal-block-line">
         {isTaskEntry(entry) && <TaskCheckbox task={entry.item} />}
@@ -418,9 +428,9 @@ function Chip({ entry }: { entry: CalEntry }) {
   const { t, lang } = useI18n();
   return (
     <div
-      className={`cal-chip kind-${entry.kind}${entry.done ? ' done' : ''}${entry.ghost ? ' ghost' : ''}${entry.allDay ? ' all-day' : ''}`}
+      className={`cal-chip kind-${entry.kind}${entry.done ? ' done' : ''}${entry.ghost ? ' ghost' : ''}${entry.allDay ? ' all-day' : ''}${entry.external ? ' external' : ''}`}
       style={{ '--c': colorOf(entry) } as CSSProperties}
-      draggable={!entry.ghost}
+      draggable={!entry.ghost && !entry.external}
       onDragStart={(e) => {
         drag = { entry, grab: 0, length: entryLength(entry) };
         e.dataTransfer.effectAllowed = 'move';
@@ -429,9 +439,9 @@ function Chip({ entry }: { entry: CalEntry }) {
       onDragEnd={() => (drag = null)}
       onClick={(e) => {
         e.stopPropagation();
-        navigate(itemPath(entry.item.id));
+        openEntry(entry);
       }}
-      title={entry.ghost ? t('calendar.repeatsLater') : entry.item.title}
+      title={entry.ghost ? t('calendar.repeatsLater') : `${entry.item.title}${entry.external ? ` · ${entry.external.name}` : ''}`}
     >
       {isTaskEntry(entry) && <TaskCheckbox task={entry.item} />}
       {entry.kind === 'deadline' && <Icon name="flag" size={12} />}
@@ -605,7 +615,7 @@ function Agenda({ from, entries, today }: { from: string; entries: CalEntry[]; t
       setIndex(next);
     } else if (selected && e.key === 'Enter') {
       e.preventDefault();
-      navigate(itemPath(selected.entry.item.id));
+      openEntry(selected.entry);
     } else if (selected && e.key === 'x' && isTaskEntry(selected.entry)) {
       e.preventDefault();
       complete(selected.entry.item);
@@ -674,7 +684,7 @@ export function AgendaRow({
       onMouseEnter={onSelect}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a')) return;
-        navigate(itemPath(entry.item.id));
+        openEntry(entry);
       }}
       ref={(el) => {
         if (selected) el?.scrollIntoView({ block: 'nearest' });
@@ -687,8 +697,9 @@ export function AgendaRow({
         <div className="row-title">
           {entry.kind === 'deadline' && <Icon name="flag" size={13} />} {entry.item.title} {entry.recurring && <Icon name="repeat" size={12} />}
         </div>
-        {(location || parent) && (
+        {(location || parent || entry.external) && (
           <div className="row-meta">
+            {entry.external && <span className="external-name">{entry.external.name}</span>}
             {location && (
               <span>
                 <Icon name="pin" size={12} /> {location}
@@ -712,10 +723,8 @@ export function TodayAgenda() {
   const { t } = useI18n();
   const today = s.today();
   const now = useNow(60_000);
-  const entries = useMemo(
-    () => calendarEntries(s.items.values(), today, today, s.tz).filter((e) => e.kind === 'event' || e.kind === 'block'),
-    [s.version, today],
-  );
+  const all = useEntries(today, today);
+  const entries = useMemo(() => all.filter((e) => e.kind === 'event' || e.kind === 'block'), [all]);
   if (entries.length === 0) return null;
   const nowLocal = msToLocal(now, s.tz);
   return (
