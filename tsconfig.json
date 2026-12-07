@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["src/core", "src/storage", "src/server", "scripts", "sample", "test"]
+  "include": ["src/core", "src/storage", "src/server", "src/web/lib", "scripts", "sample", "test", "vite.config.ts"]
 }

@@ -174,8 +174,8 @@ export function createApp({ store, port, staticDir, version = 'dev' }: AppOption
 
   if (staticDir && existsSync(join(staticDir, 'index.html'))) {
     app.use('/*', serveStatic({ root: staticDir }));
-    const index = readFileSync(join(staticDir, 'index.html'), 'utf8');
-    app.get('*', (c) => c.html(index));
+    // Read on each request so a rebuild is picked up without restarting.
+    app.get('*', (c) => c.html(readFileSync(join(staticDir, 'index.html'), 'utf8')));
   } else {
     app.get('/', (c) =>
       c.html(

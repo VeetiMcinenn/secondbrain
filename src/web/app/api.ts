@@ -1,0 +1,35 @@
+// HTTP client for the local API. Every request carries this window's id so
+// the server can tag the resulting change events (and we can skip our own).
+import { newId } from '../../core/ids.ts';
+
+export const CLIENT_ID = newId();
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly field: string | null;
+  constructor(status: number, message: string, field: string | null) {
+    super(message);
+    this.status = status;
+    this.field = field;
+  }
+}
+
+export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: {
+        'x-client-id': CLIENT_ID,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'The Second Brain server is not reachable. Is it running?', null);
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText, (data as { field?: string }).field ?? null);
+  return data as T;
+}

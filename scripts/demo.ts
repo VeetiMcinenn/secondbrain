@@ -5,6 +5,9 @@ import { resolve } from 'node:path';
 import { Store } from '../src/storage/store.ts';
 import { startServer } from '../src/server/main.ts';
 import { seedSampleData } from '../sample/seed.ts';
+import { ensureWebBuild } from './build-web.ts';
+
+await ensureWebBuild();
 
 const dataDir = resolve('demo-data');
 const port = Number(process.env.SECONDBRAIN_DEMO_PORT ?? 4311);
