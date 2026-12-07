@@ -10,7 +10,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  AT_HOME_M,
   buildTrips,
+  distanceMeters,
   isRemoteLocation,
   minutesLate,
   normalizePlan,
@@ -136,15 +138,18 @@ export class CommuteService {
       }
     }
     const stops: (CommuteEvent & { place: CommutePlace })[] = [];
-    const unplaced: CommuteDay['unplaced'] = [];
+    const unplaced: CommuteEvent[] = [];
+    const atStart: CommuteEvent[] = [];
     for (const e of located) {
       const place = places.get(e.location);
-      if (place) stops.push({ ...e, place: { ...place, name: displayName(e.location, place) } });
-      else if (place === null) unplaced.push({ title: e.title, start: e.start, location: e.location });
+      if (place) {
+        stops.push({ ...e, place: { ...place, name: displayName(e.location, place) } });
+        if (distanceMeters(place, home) <= AT_HOME_M) atStart.push(e);
+      } else if (place === null) unplaced.push(e);
     }
     const trips = await Promise.all(buildTrips(stops, home, margin, this.tz).map((spec) => this.planTrip(spec, home, failures)));
     this.save();
-    return { date, home: { label: home.label }, trips, unplaced, fetchedAt: new Date(this.clock()).toISOString(), error: failures[0] ?? null };
+    return { date, home: { label: home.label }, trips, unplaced, atStart, fetchedAt: new Date(this.clock()).toISOString(), error: failures[0] ?? null };
   }
 
   private async planTrip(spec: TripSpec, home: Point, failures: string[]): Promise<Trip> {
