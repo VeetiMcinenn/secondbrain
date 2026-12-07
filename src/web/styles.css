@@ -2827,3 +2827,182 @@ a.plain {
 .place-results button:focus-visible {
   background: var(--hover);
 }
+
+/* ── Lights (Philips Hue) ─────────────────────────────────────────── */
+
+.lights-view .view-header {
+  align-items: center;
+}
+.lights-all {
+  display: flex;
+  gap: 6px;
+}
+.light-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.light-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.light-group-head h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.lights-subhead {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 26px 0 10px;
+}
+.scene-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.scene-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.scene-chip:hover {
+  border-color: var(--accent);
+}
+.scene-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--link);
+}
+.light-rows {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.light-row {
+  border-top: 1px solid var(--border);
+  padding: 8px 0 6px;
+}
+.light-row.unreachable .light-name {
+  color: var(--muted);
+}
+.light-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.light-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  padding: 0;
+}
+.light-row.on .light-dot {
+  background: var(--c);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--c) 70%, transparent);
+}
+button.light-dot {
+  cursor: pointer;
+}
+.light-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.light-group.compact .zone-lights {
+  margin: 8px 0 0;
+}
+.brightness-slider {
+  width: 150px;
+  accent-color: var(--accent);
+}
+.light-colour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0 4px 28px;
+}
+.warmth-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 200px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.warmth-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--text);
+}
+.warmth-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--text);
+}
+.custom-colour {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.switch {
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s;
+}
+.switch.on {
+  background: var(--accent);
+  box-shadow: none;
+}
+.switch.on span {
+  transform: translateX(16px);
+}
+@media (max-width: 640px) {
+  .brightness-slider {
+    width: 96px;
+  }
+}

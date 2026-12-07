@@ -15,6 +15,8 @@ export class ApiError extends Error {
 }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  // The server only accepts writes with a JSON body (a guard against cross-site forms).
+  if (body === undefined && (method === 'POST' || method === 'PUT' || method === 'PATCH')) body = {};
   let res: Response;
   try {
     res = await fetch(path, {
