@@ -1162,3 +1162,278 @@ input.picker-input {
     animation: none !important;
   }
 }
+
+/* ── Tasks and projects (milestone 3) ────────────────────────────── */
+
+.task-row {
+  align-items: center;
+}
+.task-row.closed .row-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.task-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--faint);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  color: var(--ok);
+}
+.task-check:hover {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.task-check.p1 {
+  border-color: var(--danger);
+}
+.task-check.p2 {
+  border-color: var(--warn);
+}
+.task-check.p3 {
+  border-color: var(--link);
+}
+.task-check.done {
+  border: 0;
+}
+.task-check.done .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.chip-due,
+.chip-time,
+.priority,
+.status-chip,
+.parent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.chip-due {
+  color: var(--muted);
+}
+.chip-due.today {
+  color: var(--link);
+  font-weight: 600;
+}
+.chip-due.overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+.chip-time {
+  color: var(--link);
+}
+.priority.p1 {
+  color: var(--danger);
+}
+.priority.p2 {
+  color: var(--warn);
+}
+.priority.p3 {
+  color: var(--link);
+}
+.status-chip {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.parent-chip {
+  color: var(--muted);
+}
+.parent-chip:hover {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.quick-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  margin: 8px 0 14px;
+  background: var(--surface);
+}
+.quick-add:focus-within {
+  border-style: solid;
+  border-color: var(--accent);
+}
+.quick-add input {
+  flex: 1;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 2px 0 !important;
+  outline: none;
+  min-width: 0;
+}
+.quick-add-preview {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.task-group {
+  margin-top: 18px;
+}
+.task-group h3,
+.task-group summary {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 0 0 6px;
+  cursor: default;
+}
+.task-group summary {
+  cursor: pointer;
+}
+h3.danger {
+  color: var(--danger);
+}
+.calm {
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px;
+}
+.done-today {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+}
+.planner {
+  margin-bottom: 10px;
+}
+
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin: 6px 0 8px;
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.project-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.project-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.project-card:hover,
+.project-card.selected {
+  border-color: var(--accent);
+}
+.project-card.status-done,
+.project-card.status-paused {
+  opacity: 0.75;
+}
+.project-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project-title {
+  font-weight: 600;
+  flex: 1;
+}
+.project-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.next-step {
+  color: var(--text);
+}
+.warn-text {
+  color: var(--warn);
+}
+
+.date-input {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+}
+.date-input input {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  padding: 3px 6px !important;
+  width: 190px;
+}
+.date-input input:hover,
+.date-input input:focus {
+  border-color: var(--border) !important;
+  background: var(--surface) !important;
+}
+.date-input input[aria-invalid='true'] {
+  border-color: var(--danger) !important;
+}
+.date-input.big input {
+  width: 100%;
+  font-size: 17px;
+  padding: 8px 10px !important;
+  border-color: var(--border) !important;
+}
+.date-preview {
+  position: absolute;
+  top: 100%;
+  left: 6px;
+  font-size: 12px;
+  color: var(--ok);
+  white-space: nowrap;
+  z-index: 5;
+}
+.date-preview.invalid {
+  color: var(--danger);
+}
+.date-input.big .date-preview {
+  position: static;
+  margin-top: 4px;
+}
+
+.segmented.small > button {
+  padding: 2px 8px;
+  font-size: 13px;
+}
+.segmented > .active.p1 {
+  color: var(--danger);
+}
+.segmented > .active.p2 {
+  color: var(--warn);
+}
+.link-button.small {
+  font-size: 13px;
+  margin-top: 6px;
+}

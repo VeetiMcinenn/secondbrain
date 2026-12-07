@@ -50,6 +50,9 @@ const PROP_FIELDS: Partial<Record<ItemType, { key: string; label: MessageKey; ki
 /** Extra fields for specific types; later milestones register task/event/course editors here. */
 export const typeFieldEditors: Partial<Record<ItemType, (props: { item: Item }) => ReactNode>> = {};
 
+/** Panels shown under the body for specific types (subtasks, project tasks…). */
+export const itemPanels: Partial<Record<ItemType, (props: { item: Item }) => ReactNode>> = {};
+
 export function ItemView({ id }: { id: string }) {
   const s = useStore();
   const { t } = useI18n();
@@ -128,7 +131,8 @@ function ItemPage({ item }: { item: Item }) {
   const parent = s.get(item.parentId);
   const parentLink = s.linksOf(item.id).find((l) => l.type === 'parent');
   const manualLinks = s.linksOf(item.id).filter((l) => l.type !== 'mention' && l.type !== 'parent');
-  const children = s.childrenOf(item.id);
+  const Panel = itemPanels[item.type];
+  const children = s.childrenOf(item.id).filter((c) => !Panel || c.type !== 'task');
   const backlinks = s.backlinksOf(item.id).filter((l) => l.type !== 'parent' && l.sourceId !== item.id);
   const fields = PROP_FIELDS[item.type] ?? [];
   const TypeFields = typeFieldEditors[item.type];
@@ -262,6 +266,8 @@ function ItemPage({ item }: { item: Item }) {
           <MarkdownView body={draft} onChange={setBody} onEdit={() => setEditing(true)} emptyText={t('item.emptyBody')} />
         )}
       </section>
+
+      {Panel && <Panel item={item} />}
 
       <section className="panel">
           <h3>

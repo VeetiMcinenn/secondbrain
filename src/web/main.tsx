@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import './features.tsx';
 import { store } from './app/store.ts';
 import './styles.css';
 
