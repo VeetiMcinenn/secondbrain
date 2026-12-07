@@ -71,7 +71,7 @@ function openEntry(entry: CalEntry): void {
 }
 
 /** Your own entries plus the events of calendar subscriptions, in order. */
-function useEntries(from: string, to: string): CalEntry[] {
+export function useCalendarEntries(from: string, to: string): CalEntry[] {
   const s = useStore();
   const external = useExternalEntries(from, to);
   return useMemo(
@@ -98,7 +98,7 @@ export function CalendarView({ route }: { route: Route }) {
   const days = view === 'agenda' ? [] : viewDays(view, date, startOfWeek);
   const from = view === 'agenda' ? date : days[0];
   const to = view === 'agenda' ? addDays(date, AGENDA_DAYS - 1) : days[days.length - 1];
-  const entries = useEntries(from, to);
+  const entries = useCalendarEntries(from, to);
 
   /** Apply a change; for a repeating event, ask first whether it is for one occurrence or all. */
   const apply = (entry: CalEntry, make: (scope: Scope) => Change | null) => {
@@ -723,7 +723,7 @@ export function TodayAgenda() {
   const { t } = useI18n();
   const today = s.today();
   const now = useNow(60_000);
-  const all = useEntries(today, today);
+  const all = useCalendarEntries(today, today);
   const entries = useMemo(() => all.filter((e) => e.kind === 'event' || e.kind === 'block'), [all]);
   if (entries.length === 0) return null;
   const nowLocal = msToLocal(now, s.tz);

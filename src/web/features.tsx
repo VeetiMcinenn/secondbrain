@@ -22,7 +22,8 @@ import { store } from './app/store.ts';
 import { navigate } from './app/router.ts';
 import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
-import { todaySections } from './views/TodayView.tsx';
+import { todaySections, todayTop } from './views/TodayView.tsx';
+import { MorningBriefing } from './components/briefing.tsx';
 
 function Subtasks({ item }: { item: Item }) {
   const { t } = useI18n();
@@ -140,3 +141,6 @@ commandProviders.push((_ctx, { t }, other) =>
     ? [{ id: 'ask', label: t('palette.ask'), keywords: [other.t('palette.ask'), 'ai', 'assistant', 'avustaja', 'question', 'kysymys'], icon: 'sparkle', keys: 'G A', run: () => navigate('/ask') }]
     : [],
 );
+
+// ── The morning briefing: the day at a glance and the weather ────────
+todayTop.push({ key: 'briefing', render: () => <MorningBriefing /> });
