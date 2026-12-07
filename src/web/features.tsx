@@ -11,6 +11,10 @@ import { useI18n } from './app/i18n.ts';
 import type { Item } from '../core/types.ts';
 import { DayPlanner } from './views/DayPlanner.tsx';
 import { SearchView } from './views/SearchView.tsx';
+import { DailyNoteCard, JournalDay, JournalRoute, openJournal, ReviewNudge } from './views/DailyNote.tsx';
+import { ReviewView } from './views/ReviewView.tsx';
+import { commandProviders } from './components/CommandPalette.tsx';
+import { store } from './app/store.ts';
 import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
 import { todaySections } from './views/TodayView.tsx';
@@ -49,3 +53,16 @@ startReminders();
 // ── Milestone 5: search and the command palette ──────────────────────
 NAV.push({ path: '/search', icon: 'search', label: 'nav.search', keys: '/' });
 routes.search = (route) => <SearchView route={route} />;
+
+// ── Milestone 6: daily note and weekly review ────────────────────────
+NAV.splice(NAV.findIndex((n) => n.path === '/search'), 0, { path: '/review', icon: 'review', label: 'nav.review', keys: 'G R' });
+routes.review = () => <ReviewView />;
+routes.journal = (route) => <JournalRoute route={route} />;
+gotoKeys.r = '/review';
+gotoKeys.j = '/journal';
+typeFieldEditors.journal = JournalDay;
+todaySections.unshift({ key: 'review-nudge', render: () => <ReviewNudge /> });
+todaySections.splice(todaySections.findIndex((x) => x.key === 'planner'), 0, { key: 'daily-note', render: () => <DailyNoteCard /> });
+commandProviders.push((_ctx, { t }, other) => [
+  { id: 'daily-note', label: t('palette.daily'), keywords: [other.t('palette.daily'), 'journal', 'päiväkirja'], icon: 'book', keys: 'G J', run: () => openJournal(store.today()) },
+]);

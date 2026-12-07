@@ -2,7 +2,7 @@
 // action. Matching and ranking live in lib/palette.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLOSED_STATUSES, type ItemType } from '../../core/types.ts';
-import { makeI18n, useI18n, type MessageKey } from '../app/i18n.ts';
+import { makeI18n, useI18n, type I18n, type MessageKey } from '../app/i18n.ts';
 import { moveSelection } from '../app/keys.ts';
 import { itemPath, navigate, type Route } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
@@ -22,8 +22,11 @@ export interface PaletteContext {
   openHelp: () => void;
 }
 
-/** Later milestones add their own actions here. */
-export const commandProviders: ((ctx: PaletteContext) => AppCommand[])[] = [];
+/**
+ * Later milestones add their own actions here. A provider gets the current
+ * route and the interface language, plus the other language for keywords.
+ */
+export const commandProviders: ((ctx: PaletteContext, i18n: I18n, other: I18n) => AppCommand[])[] = [];
 
 const NEW_TYPES: ItemType[] = ['note', 'task', 'event', 'project', 'person', 'resource'];
 const EXTRA_VIEWS: NavEntry[] = [
@@ -117,7 +120,7 @@ function useCommands(ctx: PaletteContext): AppCommand[] {
       run: () => store.updateSettings({ language: lang === 'fi' ? 'en' : 'fi' }),
     });
     list.push({ id: 'shortcuts', ...both('palette.shortcuts'), icon: 'keyboard', keys: '?', run: ctx.openHelp });
-    for (const provider of commandProviders) list.push(...provider(ctx));
+    for (const provider of commandProviders) list.push(...provider(ctx, { t, typeName, lang }, other));
     const seen = new Set<string>();
     return list.filter((c) => !seen.has(c.id) && !!seen.add(c.id));
   }, [s.version, ctx.route, lang, s.settings.theme]);
