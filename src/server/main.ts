@@ -1,6 +1,6 @@
 // Entry point: `npm start`. Opens the data folder, imports any outside edits,
 // watches the vault and serves the API + web app on http://127.0.0.1:<port>.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
@@ -15,6 +15,7 @@ export interface ServerConfig {
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  if (env === process.env && existsSync('.env')) process.loadEnvFile('.env'); // values already set win
   const port = Number(env.SECONDBRAIN_PORT ?? 4310);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Invalid SECONDBRAIN_PORT: ${env.SECONDBRAIN_PORT}`);
   const tz = env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';

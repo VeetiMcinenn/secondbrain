@@ -9,13 +9,13 @@
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || exit 0",
-    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/main.ts",
+    "start": "node --disable-warning=ExperimentalWarning src/server/main.ts",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",
     "check": "npm run typecheck && npm test && node scripts/check-privacy.ts",
-    "backup": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/backup.ts",
-    "reindex": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/reindex.ts"
+    "backup": "node --disable-warning=ExperimentalWarning scripts/backup.ts",
+    "reindex": "node --disable-warning=ExperimentalWarning scripts/reindex.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

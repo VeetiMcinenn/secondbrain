@@ -11,7 +11,13 @@ const SECRET =
 const SKIP_CONTENT = new Set(['scripts/check-privacy.ts', '.githooks/pre-commit']);
 const BINARY = /\.(png|jpe?g|gif|ico|webp|woff2?)$/i;
 
-const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+let files: string[];
+try {
+  files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+} catch (err) {
+  console.error(`Privacy check could not run git: ${(err as Error).message}`);
+  process.exit(1);
+}
 const problems: string[] = [];
 
 for (const file of files) {
