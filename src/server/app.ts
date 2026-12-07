@@ -145,6 +145,38 @@ export function createApp({ store, port, staticDir, version = 'dev' }: AppOption
 
   app.get('/api/tags', (c) => c.json(store.tagCounts()));
 
+  app.get('/api/export/calendar.ics', (c) => {
+    c.header('content-type', 'text/calendar; charset=utf-8');
+    c.header('content-disposition', 'attachment; filename="second-brain.ics"');
+    return c.body(store.exportIcs());
+  });
+
+  app.post('/api/import/ics', async (c) => {
+    const { text } = await json(c);
+    if (typeof text !== 'string' || !text.includes('BEGIN:VCALENDAR')) return c.json({ error: 'expected the text of an .ics file' }, 400);
+    return c.json(store.importIcs(text));
+  });
+
+  app.post('/api/import/markdown', async (c) => {
+    const { files } = await json(c);
+    if (!Array.isArray(files)) return c.json({ error: 'expected files: [{ name, text }]' }, 400);
+    const created: string[] = [];
+    const errors: string[] = [];
+    for (const file of files) {
+      const name = typeof file?.name === 'string' ? file.name : '';
+      if (!name || typeof file?.text !== 'string') {
+        errors.push(`${name || '?'}: not a text file`);
+        continue;
+      }
+      try {
+        created.push(store.importMarkdownFile(name, file.text).id);
+      } catch (err) {
+        errors.push(`${name}: ${(err as Error).message}`);
+      }
+    }
+    return c.json({ created: created.length, ids: created, errors });
+  });
+
   app.get('/api/search', (c) => {
     const limit = Math.max(1, Math.min(200, Number(c.req.query('limit')) || 50));
     const result = store.search(c.req.query('q') ?? '', { limit });

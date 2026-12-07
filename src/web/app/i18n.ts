@@ -385,6 +385,15 @@ const en = {
   'study.inPeriod': "Courses in this period",
   'study.prev': "Previous period",
   'study.next': "Next period",
+  'import.title': "Import and export",
+  'import.exportText': "Your notes already are plain markdown files in the vault folder: copy it to take them anywhere. Calendar apps can read your events and dated tasks from an .ics file.",
+  'import.download': "Download calendar (.ics)",
+  'import.importText': "Import .ics files (events and tasks; importing the same file again updates instead of duplicating) and markdown files, e.g. from Obsidian. Links between imported notes connect automatically.",
+  'import.choose': "Import files…",
+  'import.busy': "Importing…",
+  'import.done': "Imported {events} calendar items ({updated} updated) and {notes} notes",
+  'import.warnings': "{n} things to check",
+  'import.skipped': "Skipped {names}: not .ics or markdown",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -770,6 +779,15 @@ const fi: Record<MessageKey, string> = {
   'study.inPeriod': "Periodin kurssit",
   'study.prev': "Edellinen periodi",
   'study.next': "Seuraava periodi",
+  'import.title': "Tuonti ja vienti",
+  'import.exportText': "Muistiinpanosi ovat jo tavallisia markdown-tiedostoja vault-kansiossa: kopioi kansio, niin voit viedä ne minne tahansa. Kalenterisovellukset lukevat tapahtumasi ja päivätyt tehtäväsi .ics-tiedostosta.",
+  'import.download': "Lataa kalenteri (.ics)",
+  'import.importText': "Tuo .ics-tiedostoja (tapahtumat ja tehtävät; saman tiedoston tuominen uudelleen päivittää eikä monista) ja markdown-tiedostoja esimerkiksi Obsidianista. Tuotujen muistiinpanojen linkit yhdistyvät automaattisesti.",
+  'import.choose': "Tuo tiedostoja…",
+  'import.busy': "Tuodaan…",
+  'import.done': "Tuotiin {events} kalenterikohdetta ({updated} päivitetty) ja {notes} muistiinpanoa",
+  'import.warnings': "{n} tarkistettavaa",
+  'import.skipped': "Ohitettiin {names}: ei .ics- eikä markdown-tiedosto",
 };
 
 const TYPE_NAMES: Record<Lang, Record<ItemType, [string, string]>> = {

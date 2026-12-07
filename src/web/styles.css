@@ -2545,3 +2545,18 @@ a.plain {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* ── Import and export (milestone 8) ──────────────────────────────── */
+
+.import-export .button {
+  margin: 2px 0 6px;
+}
+.import-notes {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.import-notes ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}

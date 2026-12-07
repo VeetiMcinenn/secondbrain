@@ -9,6 +9,7 @@ import { notificationState } from '../app/reminders.ts';
 import { toast } from '../app/toasts.ts';
 import { Icon, TYPE_ICON } from '../components/Icon.tsx';
 import { EmptyState, Kbd, Modal } from '../components/ui.tsx';
+import { ImportExport } from '../components/ImportExport.tsx';
 import { ago } from '../lib/format.ts';
 
 export function SettingsView() {
@@ -66,6 +67,7 @@ export function SettingsView() {
           {t('settings.version')} {s.serverVersion}
         </p>
       </section>
+      <ImportExport />
     </div>
   );
 }
