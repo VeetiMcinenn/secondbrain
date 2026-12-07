@@ -8,10 +8,10 @@ model, linked with `[[wiki links]]` and viewable in different ways.
 Your data stays on your machine as a SQLite database plus one readable
 markdown file per item. No cloud, no account, works offline.
 
-> **Status:** milestones 1–5 of 8 are done: storage; capture, notes and
+> **Status:** milestones 1–6 of 8 are done: storage; capture, notes and
 > linking; tasks, projects and daily planning; the calendar with repeating
 > events, time blocking and reminders; full-text search and the command
-> palette. See [Roadmap](#roadmap).
+> palette; the daily note and the weekly review. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -46,7 +46,8 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | `Ctrl+K` (also while typing) | Command palette: go to any item, view, tag or date; run actions |
 | `/` | Search everything |
 | `N` | New note |
-| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / Settings |
+| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `R` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / weekly Review / Settings |
+| `G` then `J` | Today's daily note (journal) |
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
 | `X`, `D`, `1`–`3`, `M` | On a task: done, due date, priority, move to a project |
 | `D` `W` `M` `A`, `←` `→`, `T`, `E` | In the calendar: day/week/month/agenda, previous/next, today, new event |
@@ -121,8 +122,33 @@ Everything is reachable with one key or one click. Press `?` for the list.
 
   The query is kept in the address bar (`#/search?q=…`), so a search can be
   bookmarked and *Back* returns to it.
-- **Settings**: language (Finnish / English / follow the browser) and theme
-  (light / dark / system). Dates are always day.month.year with a 24-hour
+- **Daily note** (`G J`, or *Today's note* on the Today page): every day
+  gets a journal entry automatically (`vault/Journal/2026-12-07.md`). Above
+  what you write it shows that day's agenda and tasks: overdue (today
+  only), due, scheduled and done, with the same checkboxes and quick-add as
+  everywhere else. These are live views of your calendar and tasks, not
+  copies, so they never go stale; the file holds only your own writing.
+  *Previous* / *Next* step through the days that have an entry.
+- **Weekly review** (`G R`): one page that walks through what needs a
+  decision and what is coming:
+  1. **Inbox** to process (make a task, file as a note, delete);
+  2. **Overdue** tasks (tick off, give a new date, or open);
+  3. **Untouched** tasks: open, undated and unchanged for 14 days (waiting
+     tasks after 7; the threshold is a setting). *Keep* records that you
+     looked at it (`reviewed:` in the file), *Drop* cancels it;
+  4. active **projects without a next step** (add one or pause the
+     project);
+  5. the **next two weeks**: deadlines of tasks and projects, and one-off
+     events (repeating routines are left out);
+  6. what you **finished** and the **daily notes** you wrote in the last
+     seven days.
+
+  *Finish the review* remembers the date; the Today page reminds you once a
+  week has passed (or at the weekend, before your first review). The review
+  is keyboard-friendly too: `J`/`K`, `X`, `D`, `Enter` work on its tasks.
+- **Settings**: language (Finnish / English / follow the browser), theme
+  (light / dark / system) and after how many days the weekly review calls
+  an undated task stale. Dates are always day.month.year with a 24-hour
   clock, weeks start on Monday and show ISO week numbers.
 
 ## Your data
@@ -231,6 +257,7 @@ src/
 │   ├── items.ts    validation and normalisation
 │   ├── text.ts     [[links]], #tags, Finnish sorting, file names
 │   ├── search.ts   the search query language and filters
+│   ├── review.ts   the weekly review lists
 │   └── time.ts     dates, ISO weeks, Europe/Helsinki and DST
 ├── storage/    persistence
 │   ├── migrations/ numbered .sql files (schema version = PRAGMA user_version)
@@ -238,7 +265,7 @@ src/
 │   ├── store.ts    the Store: CRUD, links, search, sync with the vault
 │   ├── markdown.ts item ⇄ markdown file
 │   └── vault.ts    file layout and atomic writes
-├── server/     HTTP API (app.ts) and entry point (main.ts)
+├── server/     HTTP API (app.ts), entry point (main.ts), daily notes (daily.ts)
 └── web/        the interface (React)
     ├── app/        client store (optimistic sync), router, i18n, shortcuts
     ├── lib/        pure helpers: date formats, markdown, fuzzy matching, palette ranking
@@ -323,6 +350,6 @@ runs.
 | 3 | Tasks, projects, daily planning | ✅ done |
 | 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | ✅ done |
 | 5 | Search and command palette | ✅ done |
-| 6 | Daily note and weekly review | next |
-| 7 | Study periods and courses | |
+| 6 | Daily note and weekly review | ✅ done |
+| 7 | Study periods and courses | next |
 | 8 | Optional: AI assistant, iCal/markdown import-export, calendar sync | |
