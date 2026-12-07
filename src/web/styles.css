@@ -2348,3 +2348,200 @@ svg.graph:active {
 .type-journal { --node: #98a1ab; }
 .type-course { --node: #f08a4b; }
 .type-period { --node: #7f8fa6; }
+
+/* ── Study periods and courses (milestone 7) ──────────────────────── */
+
+.period-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+  font-size: 14px;
+}
+.bar {
+  height: 6px;
+  width: 80px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.bar > div {
+  height: 100%;
+  background: var(--c, var(--accent));
+  border-radius: 999px;
+}
+.bar.big {
+  width: 180px;
+  height: 8px;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 8px;
+}
+.section-head h2 {
+  font-size: 15px;
+  margin: 0;
+}
+.course-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.course-card {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--c);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.course-card.finished {
+  opacity: 0.75;
+}
+.course-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.course-title {
+  font-weight: 600;
+  color: var(--text);
+  flex: 1;
+}
+.course-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.course-progress .bar {
+  flex: 1;
+}
+.course-facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.course-facts li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.course-facts .danger {
+  color: var(--danger);
+}
+.course-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+.course-card .quick-add {
+  margin-top: 4px;
+}
+.countdown {
+  font-size: 12.5px;
+  color: var(--link);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.countdown.soon {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 15%, transparent);
+}
+.course-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c);
+  display: inline-block;
+  flex: none;
+}
+.timeline-week h4 {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 14px 0 2px;
+}
+.timeline-date {
+  width: 76px;
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.timeline-entry.exam .row-title {
+  font-weight: 650;
+}
+.exam-icon {
+  color: var(--warn);
+}
+table.periods {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+table.periods td {
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
+}
+table.periods tr {
+  cursor: pointer;
+}
+table.periods tr:hover td {
+  background: var(--hover);
+}
+table.periods tr.current td:first-child {
+  font-weight: 650;
+  color: var(--link);
+}
+.period-nav button[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+a.plain {
+  color: inherit;
+}
+.course-panel h3.sub {
+  margin-top: 18px;
+}
+.timetable {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 4px;
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.inline-select {
+  font: inherit;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.exam-dialog .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.exam-dialog .field > span {
+  color: var(--muted);
+  font-size: 13px;
+}

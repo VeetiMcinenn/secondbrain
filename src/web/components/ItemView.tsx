@@ -43,6 +43,7 @@ const PROP_FIELDS: Partial<Record<ItemType, { key: string; label: MessageKey; ki
   course: [
     { key: 'code', label: 'item.props.code' },
     { key: 'credits', label: 'item.props.credits', kind: 'number' },
+    { key: 'grade', label: 'item.props.grade' },
   ],
   event: [{ key: 'location', label: 'item.props.location' }],
 };
