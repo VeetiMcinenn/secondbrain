@@ -430,6 +430,31 @@ export class Store extends EventEmitter {
     return { query, total: hits.length, hits: hits.slice(0, limit) };
   }
 
+  /**
+   * Items matching any of the words (as word starts), best first. Retrieval
+   * for the assistant: unlike search(), one matching word is enough, and
+   * items matching more of them rank higher (BM25, titles weigh most).
+   */
+  related(words: string[], options: { limit?: number; exclude?: ReadonlySet<string> } = {}): Item[] {
+    const limit = options.limit ?? 12;
+    const terms = [...new Set(words.map((w) => w.trim().toLowerCase()).filter((w) => /[\p{L}\p{N}]/u.test(w)))];
+    if (terms.length === 0) return [];
+    const match = terms.map((t) => `"${t.replaceAll('"', '""')}"*`).join(' OR ');
+    const rows = this.db
+      .prepare('SELECT item_id FROM items_fts WHERE items_fts MATCH ? ORDER BY bm25(items_fts, 0, 10, 1, 4) LIMIT ?')
+      .all(match, limit * 3 + (options.exclude?.size ?? 0));
+    const out: Item[] = [];
+    for (const row of rows) {
+      const id = row.item_id as string;
+      if (options.exclude?.has(id)) continue;
+      const item = this.get(id);
+      if (!item || item.deletedAt) continue;
+      out.push(item);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
   private searchContext(): SearchContext {
     return {
       today: this.today(),
