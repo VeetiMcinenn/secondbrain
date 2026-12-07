@@ -21,7 +21,8 @@ import {
   splitCapture,
   titleKey,
 } from '../core/text.ts';
-import { DEFAULT_TZ, isDate, nowIso, today } from '../core/time.ts';
+import { ftsQuery, hasText, makeFilter, parseSearchQuery, titleBoost, trigramQuery, type SearchContext, type SearchQuery } from '../core/search.ts';
+import { DEFAULT_TZ, isDate, nowIso, nowLocal, today } from '../core/time.ts';
 import { LINK_TYPE_RE, type Item, type ItemInput, type ItemPatch, type Link } from '../core/types.ts';
 import { openDatabase, transaction } from './db.ts';
 import { itemToMarkdown, parseMarkdown, type FileLinks, type ParsedFile } from './markdown.ts';
@@ -143,6 +144,21 @@ function titleFromFile(rel: string, fmTitle: string | null): string {
   const base = file.replace(/ \(\d+\)$/, '');
   if (fmTitle && safeFileName(fmTitle).toLowerCase() === base.toLowerCase()) return fmTitle;
   return base;
+}
+
+export interface SearchHit {
+  item: Item;
+  score: number;
+  /** Body text around the first match; matches are wrapped in \u0001 … \u0002. */
+  snippet: string | null;
+  /** Found only inside longer words (ranked after whole-word matches). */
+  inside: boolean;
+}
+
+export interface SearchResults {
+  query: SearchQuery;
+  total: number;
+  hits: SearchHit[];
 }
 
 export class Store extends EventEmitter {
@@ -325,6 +341,7 @@ export class Store extends EventEmitter {
       const file = this.filePath(id);
       if (file) this.pending!.fileRemovals.push(file);
       this.db.prepare('DELETE FROM items_fts WHERE item_id = ?').run(id);
+      this.db.prepare('DELETE FROM items_trigram WHERE item_id = ?').run(id);
       this.db.prepare('DELETE FROM items WHERE id = ?').run(id);
       for (const s of sources) this.markDirty(s.source_id as string);
       this.pending!.deleted.add(id);
@@ -367,6 +384,71 @@ export class Store extends EventEmitter {
   }
 
   // ── Settings ────────────────────────────────────────────────────────
+
+  /**
+   * Full-text search with filters (syntax: src/core/search.ts). Items where
+   * every word matches a whole word or the start of one come first, ranked by
+   * BM25 with title matches boosted; then items where a word only appears
+   * inside a longer word (Finnish compounds). ä, ö and å are their own
+   * letters. Without words, the newest edits come first.
+   */
+  search(text: string, options: { limit?: number } = {}): SearchResults {
+    const query = parseSearchQuery(text, this.today());
+    const filter = makeFilter(query, this.searchContext());
+    const limit = options.limit ?? 50;
+    if (!hasText(query)) {
+      const hits = this.all()
+        .filter(filter)
+        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+        .map((item): SearchHit => ({ item, score: 0, snippet: null, inside: false }));
+      return { query, total: hits.length, hits: hits.slice(0, limit) };
+    }
+    const seen = new Set<string>();
+    const run = (table: string, match: string, snippetSize: number, inside: boolean): SearchHit[] => {
+      if (!match) return [];
+      const rows = this.db
+        .prepare(
+          `SELECT item_id, bm25(${table}, 0, 10, 1, 4) AS rank,
+                  snippet(${table}, 2, char(1), char(2), '…', ${snippetSize}) AS snip
+             FROM ${table} WHERE ${table} MATCH ? ORDER BY rank LIMIT 2000`,
+        )
+        .all(match);
+      const out: SearchHit[] = [];
+      for (const row of rows) {
+        const id = row.item_id as string;
+        if (seen.has(id)) continue;
+        const item = this.get(id);
+        if (!item || !filter(item)) continue;
+        seen.add(id);
+        const snippet = String(row.snip ?? '').trim();
+        out.push({ item, score: -Number(row.rank) + titleBoost(item.title, query) * 5, snippet: snippet || null, inside });
+      }
+      return out.sort((a, b) => b.score - a.score);
+    };
+    const hits = [...run('items_fts', ftsQuery(query), 16, false), ...run('items_trigram', trigramQuery(query), 64, true)];
+    return { query, total: hits.length, hits: hits.slice(0, limit) };
+  }
+
+  private searchContext(): SearchContext {
+    return {
+      today: this.today(),
+      tz: this.tz,
+      nowLocal: nowLocal(this.tz, this.clock()),
+      idsByTitle: (title) => {
+        const exact = this.findByTitle(title);
+        if (exact.length) return exact.map((i) => i.id);
+        const key = titleKey(title);
+        const all = this.all();
+        const starts = all.filter((i) => titleKey(i.title).startsWith(key));
+        return (starts.length ? starts : all.filter((i) => titleKey(i.title).includes(key))).map((i) => i.id);
+      },
+      neighbours: (id) => [
+        ...this.linksFrom(id).flatMap((l) => (l.targetId ? [l.targetId] : [])),
+        ...this.backlinks(id).map((b) => b.item.id),
+      ],
+      parentOf: (id) => this.get(id)?.parentId ?? null,
+    };
+  }
 
   settings(): Record<string, unknown> {
     const out: Record<string, unknown> = { ...DEFAULT_SETTINGS };
@@ -507,6 +589,7 @@ export class Store extends EventEmitter {
     const item = this.require(id);
     this.db.prepare('UPDATE items SET deleted_at = ? WHERE id = ?').run(this.now(), id);
     this.db.prepare('DELETE FROM items_fts WHERE item_id = ?').run(id);
+    this.db.prepare('DELETE FROM items_trigram WHERE item_id = ?').run(id);
     const file = this.filePath(id);
     if (file) {
       this.pending!.fileRemovals.push(file);
@@ -575,9 +658,12 @@ export class Store extends EventEmitter {
     const insertTag = this.db.prepare('INSERT OR IGNORE INTO item_tags(item_id, tag) VALUES (?, ?)');
     for (const tag of tags) insertTag.run(item.id, tag);
     this.db.prepare('DELETE FROM items_fts WHERE item_id = ?').run(item.id);
-    this.db
-      .prepare('INSERT INTO items_fts(item_id, title, body, tags) VALUES (?, ?, ?, ?)')
-      .run(item.id, item.title, item.body, tags.join(' '));
+    this.db.prepare('DELETE FROM items_trigram WHERE item_id = ?').run(item.id);
+    for (const table of ['items_fts', 'items_trigram']) {
+      this.db
+        .prepare(`INSERT INTO ${table}(item_id, title, body, tags) VALUES (?, ?, ?, ?)`)
+        .run(item.id, item.title, item.body, tags.join(' '));
+    }
     this.syncMentions(item);
   }
 

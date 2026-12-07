@@ -95,3 +95,16 @@ describe('API items', () => {
     assert.equal(t.store.settings().theme, 'dark');
   });
 });
+
+describe('API search', () => {
+  it('finds items, highlights matches and reports filters it did not understand', async () => {
+    t.store.create({ type: 'note', title: 'Kesämökki', body: 'Sauna lämpiää lauantaina.' });
+    t.store.create({ type: 'task', title: 'Buy sauna whisks' });
+    const res = await send('GET', `/api/search?q=${encodeURIComponent('sauna type:note type:banana')}`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { total: number; warnings: string[]; hits: { id: string; snippet: string | null }[] };
+    assert.equal(body.total, 1);
+    assert.match(body.hits[0].snippet ?? '', /\u0001Sauna\u0002/);
+    assert.deepEqual(body.warnings, ['type:banana']);
+  });
+});
