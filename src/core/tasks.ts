@@ -54,6 +54,9 @@ export function planForDay(items: Iterable<Item>, today: string, days = 7, isTod
       if (item.completedAt && isTodayCompletion?.(item.completedAt)) plan.doneToday.push(item);
       continue;
     }
+    // A recurring task stays open when ticked off; it remembers the days it was done.
+    const doneDates = item.props.doneDates;
+    if (Array.isArray(doneDates) && doneDates.includes(today)) plan.doneToday.push(item);
     const due = dueDate(item);
     const start = item.start?.slice(0, 10) ?? null;
     if (due && due < today) plan.overdue.push(item);

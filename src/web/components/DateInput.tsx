@@ -19,6 +19,7 @@ export function DateInput({
   allowTime = true,
   onDone,
   className,
+  base,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
@@ -27,6 +28,8 @@ export function DateInput({
   allowTime?: boolean;
   onDone?: () => void;
   className?: string;
+  /** Date that times and weekdays are read relative to (default: today). */
+  base?: string | null;
 }) {
   const { t, lang } = useI18n();
   const today = store.today();
@@ -40,7 +43,7 @@ export function DateInput({
     if (autoFocus) ref.current?.select();
   }, [autoFocus]);
 
-  const parsed = text.trim() ? parseDateInput(text, today) : null;
+  const parsed = text.trim() ? parseDateInput(text, base || today) : null;
   const preview = parsed ? toLocalValue(allowTime ? parsed : { ...parsed, time: null }) : null;
   const unchanged = text === formatLocal(value, lang, today);
 

@@ -45,6 +45,7 @@ export function PriorityFlag({ priority }: { priority: number }) {
 
 export function TaskCheckbox({ task }: { task: Item }) {
   const { t } = useI18n();
+  const complete = useComplete();
   const done = task.status === 'done';
   return (
     <button
@@ -54,7 +55,7 @@ export function TaskCheckbox({ task }: { task: Item }) {
       aria-label={done ? t('task.reopen') : t('task.complete')}
       onClick={(e) => {
         e.stopPropagation();
-        completeWithUndo(task, t('task.completed', { title: task.title }), t('common.undo'));
+        complete(task);
       }}
     >
       {done && <Icon name="checkCircle" size={18} />}
@@ -62,9 +63,32 @@ export function TaskCheckbox({ task }: { task: Item }) {
   );
 }
 
-export function completeWithUndo(task: Item, message: string, undo: string): void {
-  const status = store.toggleDone(task.id);
-  if (status === 'done') toast(message, { action: { label: undo, run: () => store.update(task.id, { status: task.status ?? 'todo' }) } });
+export function completeWithUndo(task: Item, message: string, undo: string, nextMessage?: (due: string) => string): void {
+  const result = store.toggleDone(task.id);
+  const restore = () =>
+    store.update(task.id, {
+      status: task.status ?? 'todo',
+      due: task.due,
+      start: task.start,
+      end: task.end,
+      rrule: task.rrule,
+      exdates: task.exdates,
+      props: task.props,
+    });
+  if (result === 'done') toast(message, { action: { label: undo, run: restore } });
+  else if (result === 'next') {
+    const due = store.get(task.id)?.due ?? store.get(task.id)?.start;
+    toast(due && nextMessage ? nextMessage(due) : message, { action: { label: undo, run: restore } });
+  }
+}
+
+/** completeWithUndo with the messages filled in. */
+export function useComplete(): (task: Item) => void {
+  const { t, lang } = useI18n();
+  return (task) =>
+    completeWithUndo(task, t('task.completed', { title: task.title }), t('common.undo'), (due) =>
+      t('task.completedNext', { date: dueLabel(due, store.today(), lang) }),
+    );
 }
 
 export function TaskRow({
@@ -139,6 +163,7 @@ export function TaskRow({
  */
 export function useTaskKeys(tasks: Item[], enabled = true) {
   const { t } = useI18n();
+  const complete = useComplete();
   const [index, setIndex] = useState(0);
   const [dialog, setDialog] = useState<null | { kind: 'due' | 'move'; task: Item }>(null);
   const selected = tasks[Math.min(index, tasks.length - 1)];
@@ -154,7 +179,7 @@ export function useTaskKeys(tasks: Item[], enabled = true) {
     if (!selected) return;
     const key = e.key.toLowerCase();
     if (key === 'enter') navigate(itemPath(selected.id));
-    else if (key === 'x') completeWithUndo(selected, t('task.completed', { title: selected.title }), t('common.undo'));
+    else if (key === 'x') complete(selected);
     else if (key === 'd') setDialog({ kind: 'due', task: selected });
     else if (key === 'm') setDialog({ kind: 'move', task: selected });
     else if (['0', '1', '2', '3'].includes(key)) store.update(selected.id, { priority: key === '0' ? 0 : 4 - Number(key) });

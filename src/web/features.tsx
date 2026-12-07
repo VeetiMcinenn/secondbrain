@@ -3,7 +3,10 @@
 import { gotoKeys, routes } from './App.tsx';
 import { NAV } from './components/Sidebar.tsx';
 import { itemPanels, typeFieldEditors } from './components/ItemView.tsx';
-import { ChildTasksPanel, ProjectFields, TaskFields } from './components/tasks.tsx';
+import { ChildTasksPanel, ProjectFields } from './components/tasks.tsx';
+import { EventFields, TaskAndRepeatFields } from './components/calendar-fields.tsx';
+import { startReminders } from './app/reminders.ts';
+import { CalendarView, TodayAgenda } from './views/CalendarView.tsx';
 import { useI18n } from './app/i18n.ts';
 import type { Item } from '../core/types.ts';
 import { DayPlanner } from './views/DayPlanner.tsx';
@@ -27,9 +30,17 @@ routes.tasks = () => <TasksView />;
 routes.projects = () => <ProjectsView />;
 gotoKeys.k = '/tasks';
 gotoKeys.p = '/projects';
-typeFieldEditors.task = TaskFields;
+typeFieldEditors.task = TaskAndRepeatFields;
 typeFieldEditors.project = ProjectFields;
 itemPanels.task = Subtasks;
 itemPanels.project = ProjectTasks;
 itemPanels.course = ProjectTasks;
 todaySections.push({ key: 'planner', render: () => <DayPlanner /> });
+
+// ── Milestone 4: calendar, repeating events and tasks, reminders ─────
+NAV.splice(3, 0, { path: '/calendar', icon: 'calendar', label: 'nav.calendar', keys: 'G C' });
+routes.calendar = (route) => <CalendarView route={route} />;
+gotoKeys.c = '/calendar';
+typeFieldEditors.event = EventFields;
+todaySections.unshift({ key: 'agenda', render: () => <TodayAgenda /> });
+startReminders();

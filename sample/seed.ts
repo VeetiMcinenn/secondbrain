@@ -113,6 +113,16 @@ export function seedSampleData(store: Store): { items: number } {
   make({ type: 'event', title: 'Gym', start: `${onOrAfter(d(-14), 2)}T17:00`, end: `${onOrAfter(d(-14), 2)}T18:00`, rrule: 'FREQ=WEEKLY;BYDAY=TU,TH' });
   make({ type: 'event', title: "Mom's birthday", start: d(12), end: d(12), rrule: 'FREQ=YEARLY' });
   make({ type: 'task', title: 'Water the plants', due: d(1), rrule: 'FREQ=WEEKLY', tags: ['home'] });
+  make({ type: 'event', title: 'Coffee with Aino', start: at(1, '15:00'), end: at(1, '16:00'), reminders: [15], props: { location: 'Café Regatta' } });
+  make({ type: 'event', title: 'Ski trip to Levi', start: d(18), end: d(20), tags: ['travel'], body: 'Night train on Friday. Pack the thermos.' });
+  make({
+    type: 'task',
+    title: 'Weekly review',
+    due: `${onOrAfter(d(1), 7)}T18:00`,
+    rrule: 'FREQ=WEEKLY;BYDAY=SU',
+    reminders: [30],
+    body: 'Empty the inbox, check stale tasks, look at next week.',
+  });
   make({ type: 'task', title: 'Return library books', due: d(-3), priority: 2, tags: ['errand'] });
   make({ type: 'task', title: 'Pay the electricity bill', due: d(6), tags: ['money'] });
   make({ type: 'task', title: 'Clean out old notes', status: 'todo', priority: 0, createdAt: `${d(-40)}T09:00:00.000Z`, updatedAt: `${d(-40)}T09:00:00.000Z` });

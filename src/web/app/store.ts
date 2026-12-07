@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { newId } from '../../core/ids.ts';
 import { applyPatch, buildItem } from '../../core/items.ts';
+import { advanceRecurringTask } from '../../core/recurrence.ts';
 import { allTags, extractTitleTags, splitCapture } from '../../core/text.ts';
 import { nowIso, today as todayIn } from '../../core/time.ts';
 import type { Item, ItemInput, ItemPatch, Link } from '../../core/types.ts';
@@ -260,13 +261,34 @@ export class ClientStore {
     });
   }
 
-  /** Tick a task done (or reopen it). Returns the new status. */
-  toggleDone(id: string): string | null {
+  /**
+   * Tick a task done (or reopen it). A recurring task moves on to its next
+   * occurrence instead and remembers the day it was done ('next').
+   */
+  toggleDone(id: string): 'done' | 'todo' | 'next' | null {
     const item = this.items.get(id);
     if (!item || item.type !== 'task') return null;
-    const status = item.status === 'done' ? 'todo' : 'done';
-    this.update(id, { status });
-    return status;
+    if (item.status === 'done') {
+      this.update(id, { status: 'todo' });
+      return 'todo';
+    }
+    if (item.rrule) {
+      const today = this.today();
+      let next: ItemPatch | null = null;
+      try {
+        next = advanceRecurringTask(item, today, this.tz);
+      } catch {
+        next = null;
+      }
+      if (next) {
+        const before = Array.isArray(item.props.doneDates) ? (item.props.doneDates as string[]) : [];
+        const doneDates = [...before.filter((d) => d !== today), today].slice(-50);
+        this.update(id, { ...next, status: 'todo', props: { ...item.props, doneDates } });
+        return 'next';
+      }
+    }
+    this.update(id, { status: 'done' });
+    return 'done';
   }
 
   /** Quick capture: first line → title, #tags → tags, lands in the inbox. */

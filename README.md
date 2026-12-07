@@ -8,8 +8,9 @@ model, linked with `[[wiki links]]` and viewable in different ways.
 Your data stays on your machine as a SQLite database plus one readable
 markdown file per item. No cloud, no account, works offline.
 
-> **Status:** milestones 1–3 of 8 are done: storage; capture, notes and
-> linking; tasks, projects and daily planning. See [Roadmap](#roadmap).
+> **Status:** milestones 1–4 of 8 are done: storage; capture, notes and
+> linking; tasks, projects and daily planning; the calendar with repeating
+> events, time blocking and reminders. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -42,9 +43,10 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | --- | --- |
 | `C` (or `Ctrl+Shift+Space` while typing) | Quick capture to the inbox |
 | `N` | New note |
-| `G` then `T` / `I` / `K` / `N` / `P` / `S` | Go to Today / Inbox / tasKs / Notes / Projects / Settings |
+| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / Settings |
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
 | `X`, `D`, `1`–`3`, `M` | On a task: done, due date, priority, move to a project |
+| `D` `W` `M` `A`, `←` `→`, `T`, `E` | In the calendar: day/week/month/agenda, previous/next, today, new event |
 | `E`, `Esc` | Edit the open item, stop editing |
 | `[[` | Link another item while writing |
 
@@ -72,6 +74,22 @@ Everything is reachable with one key or one click. Press `?` for the list.
   seven days and what you already finished.
 - **Projects** show progress, the next step and the deadline; projects
   without a next step are flagged.
+- **Calendar** (`G C`): day, week, month and agenda views show events, tasks
+  on their due dates, reserved time and project deadlines together, with
+  ISO week numbers. Drag anything to another day or time to reschedule it,
+  drag the bottom edge of an event to change its length, and drag a task
+  from *Tasks to schedule* onto the grid to reserve time for it (time
+  blocking). Click an empty slot or press `E` for a new event.
+- **Repeating events and tasks**: pick *Every week on Tuesday*, *Every month
+  on the last Friday* and so on, with an optional end date, or type any
+  supported RFC 5545 rule. Moving one occurrence of a repeating event asks
+  whether to change only that one or the whole series. Ticking off a
+  repeating task moves it to its next date. Times stay on the wall clock
+  across daylight saving changes (a 10:15 lecture stays at 10:15).
+- **Reminders**: add one or more (*15 min before*, *the day before at 9.00*,
+  …) to events and tasks. They show as a notification while Second Brain
+  is open in a tab or installed as an app; allow desktop notifications in
+  Settings.
 - **Settings**: language (Finnish / English / follow the browser) and theme
   (light / dark / system). Dates are always day.month.year with a 24-hour
   clock, weeks start on Monday and show ISO week numbers.
@@ -259,8 +277,8 @@ runs.
 | 1 | Data model and storage | ✅ done |
 | 2 | Capture, notes and linking (web app) | ✅ done |
 | 3 | Tasks, projects, daily planning | ✅ done |
-| 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | next |
-| 5 | Search and command palette | |
+| 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | ✅ done |
+| 5 | Search and command palette | next |
 | 6 | Daily note and weekly review | |
 | 7 | Study periods and courses | |
 | 8 | Optional: AI assistant, iCal/markdown import-export, calendar sync | |

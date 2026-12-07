@@ -5,6 +5,7 @@ import { api } from '../app/api.ts';
 import { useNow } from '../app/hooks.ts';
 import { useI18n } from '../app/i18n.ts';
 import { store, useStore } from '../app/store.ts';
+import { notificationState } from '../app/reminders.ts';
 import { toast } from '../app/toasts.ts';
 import { Icon, TYPE_ICON } from '../components/Icon.tsx';
 import { EmptyState, Kbd, Modal } from '../components/ui.tsx';
@@ -44,6 +45,7 @@ export function SettingsView() {
             ['dark', t('settings.dark')],
           ])}
         </div>
+        <NotificationSetting />
       </section>
       <section className="panel">
         <h3>{t('settings.shortcuts')}</h3>
@@ -56,6 +58,32 @@ export function SettingsView() {
           {t('settings.version')} {s.serverVersion}
         </p>
       </section>
+    </div>
+  );
+}
+
+function NotificationSetting() {
+  const { t } = useI18n();
+  const [state, setState] = useState(notificationState());
+  return (
+    <div className="setting">
+      <span>{t('settings.notifications')}</span>
+      <span className="setting-value">
+        {state === 'default' ? (
+          <button className="button" onClick={() => void Notification.requestPermission().then(() => setState(notificationState()))}>
+            <Icon name="bell" size={15} /> {t('settings.notificationsAllow')}
+          </button>
+        ) : (
+          <span className="muted">
+            {state === 'granted'
+              ? t('settings.notificationsOn')
+              : state === 'denied'
+                ? t('settings.notificationsBlocked')
+                : t('settings.notificationsUnsupported')}
+          </span>
+        )}
+        <span className="muted small">{t('settings.notificationsHelp')}</span>
+      </span>
     </div>
   );
 }

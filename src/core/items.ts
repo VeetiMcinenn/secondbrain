@@ -1,6 +1,7 @@
 // Validation and normalisation of item fields. Used by the storage layer for
 // every create/update and by the web app for optimistic updates, so both
 // sides agree on the result.
+import { parseRRule } from './recurrence.ts';
 import { cleanTitle, nfc, normalizeTags } from './text.ts';
 import { isDate, isLocal, localToMs } from './time.ts';
 import {
@@ -23,7 +24,6 @@ export class ValidationError extends Error {
   }
 }
 
-const RRULE_RE = /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;[A-Z]+=[A-Za-z0-9,+\-:T]+)*$/;
 const MAX_REMINDER = 60 * 24 * 28;
 
 function checkLocal(field: string, value: unknown): string | null {
@@ -54,7 +54,11 @@ export function checkRRule(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string') throw new ValidationError('rrule', 'expected a string');
   const rule = value.trim().replace(/^RRULE:/i, '').toUpperCase();
-  if (!RRULE_RE.test(rule)) throw new ValidationError('rrule', `unsupported recurrence rule "${value}"`);
+  try {
+    parseRRule(rule);
+  } catch (err) {
+    throw new ValidationError('rrule', `unsupported recurrence rule "${value}" (${(err as Error).message})`);
+  }
   return rule;
 }
 
