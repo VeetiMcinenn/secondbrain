@@ -71,9 +71,9 @@ export function seedSampleData(store: Store): { items: number } {
   }
 
   const weekly = (wd: string): string => `FREQ=WEEKLY;BYDAY=${wd};UNTIL=${periodEnd.replaceAll('-', '')}`;
-  make({ type: 'event', title: 'DSA lecture', start: `${onOrAfter(firstMonday, 1)}T10:15`, end: `${onOrAfter(firstMonday, 1)}T12:00`, rrule: weekly('MO'), parentId: dsa.id, props: { location: 'Lecture hall A1', kind: 'lecture' } });
+  make({ type: 'event', title: 'DSA lecture', start: `${onOrAfter(firstMonday, 1)}T10:15`, end: `${onOrAfter(firstMonday, 1)}T12:00`, rrule: weekly('MO'), parentId: dsa.id, props: { location: 'Exactum, C222', kind: 'lecture' } });
   make({ type: 'event', title: 'DSA exercise session', start: `${onOrAfter(firstMonday, 4)}T14:15`, end: `${onOrAfter(firstMonday, 4)}T16:00`, rrule: weekly('TH'), parentId: dsa.id, props: { kind: 'exercise' } });
-  make({ type: 'event', title: 'Käyttöliittymät-luento', start: `${onOrAfter(firstMonday, 3)}T12:15`, end: `${onOrAfter(firstMonday, 3)}T14:00`, rrule: weekly('WE'), parentId: ui.id, props: { location: 'Sali 2', kind: 'lecture' } });
+  make({ type: 'event', title: 'Käyttöliittymät-luento', start: `${onOrAfter(firstMonday, 3)}T12:15`, end: `${onOrAfter(firstMonday, 3)}T14:00`, rrule: weekly('WE'), parentId: ui.id, props: { location: 'Porthania, P674', kind: 'lecture' } });
   make({ type: 'event', title: 'Linear Algebra lecture', start: `${onOrAfter(firstMonday, 2)}T09:15`, end: `${onOrAfter(firstMonday, 2)}T11:00`, rrule: weekly('TU'), parentId: linalg.id, props: { kind: 'lecture' } });
 
   make({ type: 'event', title: 'DSA exam', start: `${examDay(2)}T09:00`, end: `${examDay(2)}T12:00`, parentId: dsa.id, reminders: [1440], props: { location: 'Exam hall', kind: 'exam' } });

@@ -108,6 +108,9 @@ Everything is reachable with one key or one click. Press `?` for the list.
     last forecast is kept in `data/weather.json` and shown, marked as old,
     when you are offline. *Not now* on the card, or *Turn off* in Settings,
     hides the weather.
+  - **Commute** (optional): when to leave for each event that has a place,
+    which bus, tram, metro or train to take, and the way back home, by HSL
+    public transport. See [Commute with HSL](#commute-with-hsl-optional).
 - **Projects** show progress, the next step and the deadline; projects
   without a next step are flagged.
 - **Calendar** (`G C`): day, week, month and agenda views show events, tasks
@@ -202,8 +205,8 @@ Everything is reachable with one key or one click. Press `?` for the list.
   (light / dark / system) and after how many days the weekly review calls
   an undated task stale. Dates are always day.month.year with a 24-hour
   clock, weeks start on Monday and show ISO week numbers. Settings also
-  holds the AI assistant's and Philips Hue's status, calendar subscriptions
-  and import/export (below).
+  holds the commute's starting point, the AI assistant's and Philips Hue's
+  status, calendar subscriptions and import/export (below).
 
 ### The AI assistant (optional)
 
@@ -271,6 +274,44 @@ outside call is the optional bridge lookup at `discovery.meethue.com` during
 pairing. The key stays in `.env` and is never logged or sent to the
 browser.
 
+### Commute with HSL (optional)
+
+The Today page shows how to get to the places in your calendar by HSL public
+transport:
+
+- **When to leave** for the first event that has a place (to be there five
+  minutes before it starts; change that in Settings), on to the next place
+  when it changes, and **back home** after the last event. Events at the same
+  place in a row (Exactum, then Physicum next door) need no trip, and online
+  meetings (Zoom, Teams, links) are skipped.
+- Each trip shows the lines with their departure times and stops, platforms,
+  walking minutes and **real-time delays** (a green dot: the vehicle reports
+  its position). Plans are refreshed every couple of minutes as the trip
+  nears; if you are running late, it shows the next connection and how late
+  you will be.
+- After the day's last trip it shows **tomorrow's** commute, so in the
+  evening you know when to leave in the morning.
+- Places from your calendar work as they are: *Exactum, B123* is looked up as
+  Exactum, and Apple Calendar places by their street address. Places that
+  cannot be found in the HSL area are listed under the trips; a street
+  address in the event's place fixes that.
+
+**Set up** (once):
+
+1. Get a free API key from Digitransit, the service behind HSL's Journey
+   Planner: sign up at [portal-api.digitransit.fi](https://portal-api.digitransit.fi/),
+   open *Products → Digitransit developer API → Subscribe*, and copy the key
+   from *Profile*.
+2. Add it to `.env` as `SECONDBRAIN_DIGITRANSIT_KEY=…` and restart the app.
+3. Choose your starting point (usually home) on the Today card or in
+   *Settings → Commute (HSL)*.
+
+**What is sent, and when:** nothing before you choose a starting point. Then
+Digitransit gets each event's place text once (the answer is kept in
+`data/commute.json`), and for each trip your starting point rounded to about
+50 m, the event places and the times. The key stays in `.env` and is never
+logged or sent to the browser.
+
 ## Your data
 
 Everything lives in one folder (default `data/`, gitignored):
@@ -280,6 +321,7 @@ data/
 ├── secondbrain.db        structure, links, search indexes (SQLite)
 ├── subscriptions/        last copy of each subscribed calendar (.ics)
 ├── weather.json          last weather forecast (for offline use)
+├── commute.json          places found for your events, latest trip plans
 └── vault/                one markdown file per item
     ├── Inbox/            captured, not yet filed
     ├── Notes/  Tasks/  Events/  Projects/  People/  Resources/
@@ -410,6 +452,8 @@ Copy `.env.example` to `.env` (gitignored) and adjust:
 | `SECONDBRAIN_AI_BASE_URL` | the provider's API | e.g. `http://localhost:11434/v1` for Ollama |
 | `SECONDBRAIN_HUE_BRIDGE` | *(empty: off)* | Hue Bridge address on your network, e.g. `192.168.1.20`. Set by `npm run hue:pair` |
 | `SECONDBRAIN_HUE_KEY` | | The bridge's application key. Set by `npm run hue:pair`; never shown |
+| `SECONDBRAIN_DIGITRANSIT_KEY` | *(empty: off)* | Your Digitransit API key for the HSL commute ([get one](https://portal-api.digitransit.fi/)); never shown |
+| `SECONDBRAIN_DIGITRANSIT_URL` | `https://api.digitransit.fi` | Only for testing against another server |
 
 The key belongs only in `.env`, which is gitignored; the pre-commit hook
 also refuses anything that looks like an API key.
@@ -552,5 +596,9 @@ runs.
   scenes in the Hue app; they show up here.
 - Control from outside home. The app talks to the bridge only on the local
   network, not through Philips' cloud.
+- Commute extras: city bikes, cars, walking speed and route preferences,
+  travel blocks in the calendar views, and guessing whether you go home
+  between events far apart (it goes straight to the next place). Only the
+  HSL area is covered.
 - Multiple users, sharing and cloud sync. It is a single-person, local app;
   sync the data folder yourself if you want it on two machines.

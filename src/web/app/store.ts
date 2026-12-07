@@ -30,6 +30,12 @@ export interface HueStatusInfo {
   problem?: string;
 }
 
+/** Commute planning's status (from the server; never the key). */
+export interface CommuteStatusInfo {
+  enabled: boolean;
+  problem?: string;
+}
+
 interface Bootstrap {
   items: Item[];
   links: Link[];
@@ -39,6 +45,7 @@ interface Bootstrap {
   version: string;
   ai?: AiStatusInfo;
   hue?: HueStatusInfo;
+  commute?: CommuteStatusInfo;
 }
 
 interface Saved {
@@ -75,6 +82,7 @@ export class ClientStore {
   serverVersion = '';
   ai: AiStatusInfo = { enabled: false };
   hue: HueStatusInfo = { enabled: false };
+  commute: CommuteStatusInfo = { enabled: false };
   version = 0;
 
   private listeners = new Set<() => void>();
@@ -109,6 +117,7 @@ export class ClientStore {
       this.serverVersion = boot.version;
       this.ai = boot.ai ?? { enabled: false };
       this.hue = boot.hue ?? { enabled: false };
+      this.commute = boot.commute ?? { enabled: false };
       this.ready = true;
       this.offline = false;
     } catch {

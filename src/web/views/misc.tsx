@@ -14,6 +14,7 @@ import { SubscriptionsPanel } from '../components/external.tsx';
 import { AiStatus } from '../components/assistant.tsx';
 import { WeatherSettings } from '../components/briefing.tsx';
 import { HueSettings } from '../components/hue.tsx';
+import { CommuteSettings } from '../components/commute.tsx';
 import { ago } from '../lib/format.ts';
 
 export function SettingsView() {
@@ -72,6 +73,7 @@ export function SettingsView() {
         </p>
       </section>
       <WeatherSettings />
+      <CommuteSettings />
       <HueSettings />
       <AiStatus />
       <SubscriptionsPanel />
