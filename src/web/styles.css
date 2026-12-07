@@ -2245,3 +2245,106 @@ button.card {
   padding-top: 16px;
   margin-top: 6px;
 }
+
+/* ── Graph view ──────────────────────────────────────────────────── */
+
+.graph-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.graph-focus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.graph-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--node);
+}
+.filter-chip.legend:not(.active) {
+  opacity: 0.55;
+}
+.filter-chip.legend:not(.active) .legend-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--node);
+}
+svg.graph {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 240px);
+  min-height: 360px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+svg.graph:active {
+  cursor: grabbing;
+}
+.gedge {
+  stroke: var(--faint);
+  stroke-opacity: 0.45;
+}
+.gedge.parent {
+  stroke-dasharray: 4 3;
+}
+.gedge.on {
+  stroke: var(--accent);
+  stroke-opacity: 0.9;
+}
+.gedge.dim {
+  stroke-opacity: 0.12;
+}
+.gnode {
+  cursor: pointer;
+  outline: none;
+}
+.gnode circle {
+  fill: var(--node);
+  stroke: var(--surface);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.gnode.lit circle,
+.gnode:focus-visible circle {
+  stroke: var(--text);
+  stroke-width: 2px;
+}
+.gnode text {
+  fill: var(--text);
+  stroke: var(--surface);
+  paint-order: stroke;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.gnode.dim {
+  opacity: 0.2;
+}
+.graph-help {
+  margin-top: 8px;
+}
+.type-note { --node: #6b8afd; }
+.type-task { --node: #e0a03a; }
+.type-event { --node: #3fb68b; }
+.type-project { --node: #b07cf0; }
+.type-person { --node: #ef6f8e; }
+.type-resource { --node: #33a9c2; }
+.type-journal { --node: #98a1ab; }
+.type-course { --node: #f08a4b; }
+.type-period { --node: #7f8fa6; }

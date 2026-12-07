@@ -103,7 +103,7 @@ export function ShortcutList() {
     [<Kbd>N</Kbd>, t('shortcuts.new')],
     [<><Kbd>Ctrl</Kbd>+<Kbd>K</Kbd></>, t('shortcuts.palette')],
     [<Kbd>/</Kbd>, t('shortcuts.search')],
-    [<><Kbd>G</Kbd> <Kbd>T</Kbd>/<Kbd>I</Kbd>/<Kbd>K</Kbd>/<Kbd>C</Kbd>/<Kbd>N</Kbd>/<Kbd>P</Kbd>/<Kbd>R</Kbd>/<Kbd>S</Kbd></>, t('shortcuts.goto')],
+    [<><Kbd>G</Kbd> <Kbd>T</Kbd>/<Kbd>I</Kbd>/<Kbd>K</Kbd>/<Kbd>C</Kbd>/<Kbd>N</Kbd>/<Kbd>P</Kbd>/<Kbd>R</Kbd>/<Kbd>G</Kbd>/<Kbd>S</Kbd></>, t('shortcuts.goto')],
     [<><Kbd>G</Kbd> <Kbd>J</Kbd></>, t('shortcuts.daily')],
     [<><Kbd>J</Kbd>/<Kbd>K</Kbd>, <Kbd>↑</Kbd>/<Kbd>↓</Kbd>, <Kbd>Enter</Kbd></>, t('shortcuts.move')],
     [<Kbd>E</Kbd>, t('shortcuts.edit')],
