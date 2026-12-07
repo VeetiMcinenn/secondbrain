@@ -1,0 +1,125 @@
+// App shell: sidebar, routes, global shortcuts, theme and dialogs.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { titleKey } from '../core/text.ts';
+import { useI18n } from './app/i18n.ts';
+import { isPlainKey, isTypingTarget, useKeydown } from './app/keys.ts';
+import { itemPath, navigate, useRoute, type Route } from './app/router.ts';
+import { store, useStore } from './app/store.ts';
+import { CaptureDialog } from './components/CaptureDialog.tsx';
+import { ItemView } from './components/ItemView.tsx';
+import { Sidebar } from './components/Sidebar.tsx';
+import { Toasts } from './components/ui.tsx';
+import { InboxView } from './views/InboxView.tsx';
+import { CapturePage, SettingsView, ShortcutHelp, TrashView } from './views/misc.tsx';
+import { NotesView, TagView } from './views/NotesView.tsx';
+import { TodayView } from './views/TodayView.tsx';
+
+/** Extra routes registered by later milestones: first path segment → view. */
+export const routes: Record<string, (route: Route) => ReactNode> = {};
+
+/** Extra "g <key>" shortcuts registered by later milestones. */
+export const gotoKeys: Record<string, string> = { t: '/', i: '/inbox', n: '/notes', s: '/settings' };
+
+function useTheme(setting: unknown): void {
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const theme = setting === 'light' || setting === 'dark' ? setting : media.matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+    };
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [setting]);
+}
+
+function View({ route }: { route: Route }) {
+  const [first, second] = route.parts;
+  if (!first) return <TodayView />;
+  if (first === 'inbox') return <InboxView />;
+  if (first === 'notes') return <NotesView />;
+  if (first === 'item' && second) return <ItemView id={second} />;
+  if (first === 'tag' && second) return <TagView tag={second} />;
+  if (first === 'settings') return <SettingsView />;
+  if (first === 'trash') return <TrashView />;
+  const extra = routes[first];
+  if (extra) return <>{extra(route)}</>;
+  return <TodayView />;
+}
+
+export function App() {
+  const s = useStore();
+  const route = useRoute();
+  const { t } = useI18n();
+  const [capture, setCapture] = useState(false);
+  const [help, setHelp] = useState(false);
+  const goto = useRef(false);
+  useTheme(s.settings.theme);
+
+  // #/new?title=… (from a ghost link): create the note, then open it.
+  useEffect(() => {
+    if (route.parts[0] !== 'new' || !s.ready) return;
+    const title = route.params.get('title') ?? '';
+    const existing = title ? s.titleIndex.get(titleKey(title))?.[0] : undefined;
+    const item = existing ?? store.create({ type: 'note', title: title || t('item.untitled') });
+    navigate(itemPath(item.id), true);
+  }, [route, s.ready]);
+
+  useKeydown((e) => {
+    if (e.key === ' ' && e.ctrlKey && e.shiftKey) {
+      e.preventDefault();
+      setCapture(true);
+      return;
+    }
+    if (capture || help || !isPlainKey(e) || isTypingTarget(document.activeElement)) return;
+    if (goto.current) {
+      goto.current = false;
+      const to = gotoKeys[e.key];
+      if (to) {
+        e.preventDefault();
+        navigate(to);
+      }
+      return;
+    }
+    if (e.key === 'g') {
+      goto.current = true;
+      setTimeout(() => (goto.current = false), 1500);
+    } else if (e.key === 'c') {
+      e.preventDefault();
+      setCapture(true);
+    } else if (e.key === 'n') {
+      e.preventDefault();
+      const item = store.create({ type: 'note', title: t('item.untitled') });
+      navigate(itemPath(item.id));
+    } else if (e.key === '?') {
+      e.preventDefault();
+      setHelp(true);
+    }
+  });
+
+  if (route.parts[0] === 'capture') {
+    return (
+      <>
+        <CapturePage />
+        <Toasts />
+      </>
+    );
+  }
+
+  return (
+    <div className="app">
+      <Sidebar onCapture={() => setCapture(true)} />
+      <main className="main" id="main">
+        {s.offline && (
+          <div className="offline-banner" role="alert">
+            {t('offline')}
+          </div>
+        )}
+        <View route={route} />
+      </main>
+      {capture && <CaptureDialog onClose={() => setCapture(false)} />}
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
+      <Toasts />
+    </div>
+  );
+}
