@@ -2627,3 +2627,50 @@ a.plain {
 .subscriptions .row .course-dot {
   margin: 0 2px;
 }
+
+/* ── The AI assistant (milestone 8) ───────────────────────────────── */
+
+.assistant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-privacy {
+  margin: 6px 0 0;
+}
+.assistant-result {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.assistant-result .row-meta {
+  white-space: normal;
+}
+.ask-form {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.ask-form textarea {
+  flex: 1;
+  resize: vertical;
+  min-height: 44px;
+  font: inherit;
+}
+.ask-examples {
+  margin-top: 18px;
+  line-height: 1.6;
+}
+.ask-answer h3 {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+.ask-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+}

@@ -1,0 +1,184 @@
+// The optional AI assistant: summarize a note, suggest links, answer
+// questions over your own data. Off unless you configure a provider in .env
+// (see .env.example); the key is read from the environment only and is never
+// logged, stored or sent to the browser. Nothing is sent anywhere until you
+// press one of the assistant's buttons, and then only what that action needs.
+//
+// Two kinds of provider keep it simple: Anthropic's Messages API, and the
+// OpenAI-style chat completions API, which OpenAI and most local model
+// servers (Ollama, LM Studio, llama.cpp) speak. With a local server nothing
+// leaves your computer.
+import { askPrompt, citedItems, keywords, linkPrompt, parseLinkSuggestions, summarizePrompt, unlinkUnknown, type LinkSuggestion, type Prompt } from '../core/assistant.ts';
+import { occurrencesBetween } from '../core/recurrence.ts';
+import { addDays } from '../core/time.ts';
+import { isOpenTask, type Item } from '../core/types.ts';
+import type { Store } from '../storage/store.ts';
+
+export type Provider = 'anthropic' | 'openai';
+
+export interface AiConfig {
+  provider: Provider;
+  model: string;
+  baseUrl: string;
+  /** Not needed by local servers. */
+  apiKey: string | null;
+}
+
+export interface AiInfo {
+  enabled: boolean;
+  provider?: Provider;
+  model?: string;
+  /** Where requests go (host only). */
+  host?: string;
+  /** True when the model runs on this computer. */
+  local?: boolean;
+  /** Why it is off (shown in Settings). */
+  problem?: string;
+}
+
+/** The assistant's settings from the environment; null with a reason when it is off. */
+export function aiConfigFromEnv(env: NodeJS.ProcessEnv): { config: AiConfig | null; problem: string | null } {
+  const provider = env.SECONDBRAIN_AI_PROVIDER?.trim().toLowerCase();
+  if (!provider) return { config: null, problem: null };
+  if (provider !== 'anthropic' && provider !== 'openai') {
+    return { config: null, problem: `SECONDBRAIN_AI_PROVIDER must be "anthropic" or "openai", not "${provider}"` };
+  }
+  const model = env.SECONDBRAIN_AI_MODEL?.trim();
+  if (!model) return { config: null, problem: 'SECONDBRAIN_AI_MODEL is not set' };
+  const baseUrl = (env.SECONDBRAIN_AI_BASE_URL?.trim() || (provider === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
+  } catch {
+    return { config: null, problem: 'SECONDBRAIN_AI_BASE_URL is not a valid http(s) address' };
+  }
+  const apiKey =
+    env.SECONDBRAIN_AI_API_KEY?.trim() || (provider === 'anthropic' ? env.ANTHROPIC_API_KEY?.trim() : env.OPENAI_API_KEY?.trim()) || null;
+  if (!apiKey && !isLocal(baseUrl)) return { config: null, problem: 'SECONDBRAIN_AI_API_KEY is not set' };
+  return { config: { provider, model, baseUrl, apiKey }, problem: null };
+}
+
+function isLocal(baseUrl: string): boolean {
+  const host = new URL(baseUrl).hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+}
+
+/** An error to show the user (the message never contains the key). */
+export class AiError extends Error {
+  readonly status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export class Assistant {
+  private readonly store: Store;
+  private readonly config: AiConfig | null;
+  private readonly problem: string | null;
+  private readonly fetcher: typeof fetch;
+
+  constructor(store: Store, config: AiConfig | null, options: { fetch?: typeof fetch; problem?: string | null } = {}) {
+    this.store = store;
+    this.config = config;
+    this.problem = options.problem ?? null;
+    this.fetcher = options.fetch ?? ((input, init) => fetch(input, init));
+  }
+
+  info(): AiInfo {
+    if (!this.config) return { enabled: false, ...(this.problem ? { problem: this.problem } : {}) };
+    return { enabled: true, provider: this.config.provider, model: this.config.model, host: new URL(this.config.baseUrl).host, local: isLocal(this.config.baseUrl) };
+  }
+
+  /** One request to the model; returns its text. */
+  async complete(prompt: Prompt, maxTokens = 1024): Promise<string> {
+    const config = this.config;
+    if (!config) throw new AiError('The assistant is off. Set it up in .env (see Settings).', 503);
+    const anthropic = config.provider === 'anthropic';
+    const url = anthropic ? `${config.baseUrl}/v1/messages` : `${config.baseUrl}/chat/completions`;
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (anthropic) {
+      headers['anthropic-version'] = '2023-06-01';
+      if (config.apiKey) headers['x-api-key'] = config.apiKey;
+    } else if (config.apiKey) {
+      headers.authorization = `Bearer ${config.apiKey}`;
+    }
+    const body = anthropic
+      ? { model: config.model, max_tokens: maxTokens, system: prompt.system, messages: [{ role: 'user', content: prompt.user }] }
+      : { model: config.model, messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }] };
+    let res: Response;
+    try {
+      res = await this.fetcher(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(90_000) });
+    } catch (err) {
+      const timeout = (err as Error).name === 'TimeoutError';
+      throw new AiError(timeout ? 'The model did not answer in 90 seconds.' : `Could not reach ${new URL(config.baseUrl).host}. Are you online?`);
+    }
+    const data = (await res.json().catch(() => null)) as Record<string, any> | null;
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw new AiError('The API key was not accepted (check SECONDBRAIN_AI_API_KEY).');
+      if (res.status === 404) throw new AiError(`The model "${config.model}" was not found (check SECONDBRAIN_AI_MODEL).`);
+      if (res.status === 429) throw new AiError('The provider is rate limiting or the account is out of credit. Try again later.');
+      const detail = typeof data?.error?.message === 'string' ? `: ${data.error.message.slice(0, 200)}` : '';
+      throw new AiError(`The provider answered ${res.status}${detail}`.replaceAll(config.apiKey ?? '\u0000', '…'));
+    }
+    const text = anthropic
+      ? (data?.content ?? []).filter((c: { type?: string }) => c?.type === 'text').map((c: { text: string }) => c.text).join('')
+      : data?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) throw new AiError('The model returned an empty answer.');
+    // Some local models think out loud first.
+    return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  }
+
+  async summarize(id: string): Promise<{ summary: string }> {
+    const item = this.store.require(id);
+    if (item.body.trim().split(/\s+/).length < 40) throw new AiError('This is too short to need a summary.', 400);
+    return { summary: await this.complete(summarizePrompt(item), 600) };
+  }
+
+  async suggestLinks(id: string): Promise<{ suggestions: LinkSuggestion[] }> {
+    const item = this.store.require(id);
+    const known = new Set<string>([item.id]);
+    for (const link of this.store.linksFrom(item.id)) if (link.targetId) known.add(link.targetId);
+    for (const back of this.store.backlinks(item.id)) known.add(back.item.id);
+    const words = keywords(`${item.title} ${item.title} ${item.body}`, 15);
+    const candidates = this.store.related(words, { limit: 20, exclude: known }).filter((c) => c.type !== 'journal');
+    if (candidates.length === 0) return { suggestions: [] };
+    const answer = await this.complete(linkPrompt(item, candidates), 500);
+    return { suggestions: parseLinkSuggestions(answer, candidates) };
+  }
+
+  async ask(question: string): Promise<{ answer: string; sources: { id: string; title: string; type: string }[]; searched: number }> {
+    const q = question.trim();
+    if (!q) throw new AiError('Ask something first.', 400);
+    if (q.length > 2000) throw new AiError('Keep the question under 2000 characters.', 400);
+    const items = this.store.related(keywords(q), { limit: 12 });
+    const agenda = this.agenda();
+    const raw = await this.complete(askPrompt(q, items, agenda, this.store.today(), this.store.tz), 1200);
+    const answer = unlinkUnknown(raw, (title) => this.store.findByTitle(title).length > 0);
+    const cited = citedItems(answer, [...items, ...agenda.tasks, ...agenda.events.map((e) => e.item)]);
+    return { answer, sources: cited.map((i) => ({ id: i.id, title: i.title, type: i.type })), searched: items.length };
+  }
+
+  /** Open tasks due within two weeks (and overdue ones), events in the next week. */
+  private agenda(): { tasks: Item[]; events: { start: string; end: string | null; item: Item }[] } {
+    const today = this.store.today();
+    const all = this.store.all();
+    const tasks = all
+      .filter((i) => i.type === 'task' && isOpenTask(i) && i.due && i.due.slice(0, 10) <= addDays(today, 14))
+      .sort((a, b) => (a.due! < b.due! ? -1 : 1))
+      .slice(0, 30);
+    const until = addDays(today, 7);
+    const events = all
+      .filter((i) => i.type === 'event' && i.start)
+      .flatMap((item) =>
+        occurrencesBetween({ start: item.start!, end: item.end, rrule: item.rrule, exdates: item.exdates }, today, until, this.store.tz, 50).map((o) => ({
+          start: o.start,
+          end: o.end,
+          item,
+        })),
+      )
+      .sort((a, b) => (a.start < b.start ? -1 : 1))
+      .slice(0, 40);
+    return { tasks, events };
+  }
+}

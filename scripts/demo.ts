@@ -10,6 +10,7 @@ import { ensureWebBuild } from './build-web.ts';
 await ensureWebBuild();
 
 const dataDir = resolve('demo-data');
+if (existsSync('.env')) process.loadEnvFile('.env'); // e.g. the AI assistant's settings; values already set win
 const port = Number(process.env.SECONDBRAIN_DEMO_PORT ?? 4311);
 const tz = process.env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';
 

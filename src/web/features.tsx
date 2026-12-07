@@ -2,7 +2,8 @@
 // shortcuts, item-page fields and panels in here, keeping the shell small.
 import { gotoKeys, routes } from './App.tsx';
 import { NAV } from './components/Sidebar.tsx';
-import { itemPanels, typeFieldEditors } from './components/ItemView.tsx';
+import { itemExtras, itemPanels, typeFieldEditors } from './components/ItemView.tsx';
+import { AskView, AssistantPanel } from './components/assistant.tsx';
 import { ChildTasksPanel, ProjectFields } from './components/tasks.tsx';
 import { EventFields, TaskAndRepeatFields } from './components/calendar-fields.tsx';
 import { startReminders } from './app/reminders.ts';
@@ -128,3 +129,14 @@ commandProviders.push((_ctx, { t, typeName }, other) => [
     run: () => newPeriod(t),
   },
 ]);
+
+// ── Milestone 8: the optional AI assistant ───────────────────────────
+NAV.splice(NAV.findIndex((n) => n.path === '/search') + 1, 0, { path: '/ask', icon: 'sparkle', label: 'nav.ask', keys: 'G A', visible: () => store.ai.enabled });
+routes.ask = () => <AskView />;
+gotoKeys.a = '/ask';
+itemExtras.push(AssistantPanel);
+commandProviders.push((_ctx, { t }, other) =>
+  store.ai.enabled
+    ? [{ id: 'ask', label: t('palette.ask'), keywords: [other.t('palette.ask'), 'ai', 'assistant', 'avustaja', 'question', 'kysymys'], icon: 'sparkle', keys: 'G A', run: () => navigate('/ask') }]
+    : [],
+);

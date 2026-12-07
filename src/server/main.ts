@@ -9,6 +9,7 @@ import { Store } from '../storage/store.ts';
 import { createApp } from './app.ts';
 import { keepDailyNotes } from './daily.ts';
 import { Subscriptions } from './subscriptions.ts';
+import { aiConfigFromEnv, Assistant } from './ai.ts';
 
 export interface ServerConfig {
   dataDir: string;
@@ -32,10 +33,15 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   const stopDailyNotes = keepDailyNotes(store);
   const subscriptions = new Subscriptions(store, { dataDir: config.dataDir });
   subscriptions.start();
-  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions });
+  const aiConfig = aiConfigFromEnv(process.env);
+  const assistant = new Assistant(store, aiConfig.config, { problem: aiConfig.problem });
+  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant });
   const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, (info) => {
     console.log(`Second Brain ${version} → http://127.0.0.1:${info.port}`);
     console.log(`Data folder: ${config.dataDir}`);
+    const ai = assistant.info();
+    if (ai.enabled) console.log(`AI assistant: ${ai.provider} · ${ai.model} at ${ai.host}${ai.local ? ' (on this computer)' : ''}`);
+    else if (ai.problem) console.log(`AI assistant is off: ${ai.problem}`);
   });
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {

@@ -9,6 +9,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { ValidationError } from '../core/items.ts';
 import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../storage/store.ts';
 import { displayUrl, type Subscriptions } from './subscriptions.ts';
+import { AiError, type Assistant } from './ai.ts';
 
 export interface AppOptions {
   store: Store;
@@ -18,9 +19,11 @@ export interface AppOptions {
   version?: string;
   /** Read-only calendar subscriptions (left out in tests that do not need them). */
   subscriptions?: Subscriptions;
+  /** The optional AI assistant. */
+  assistant?: Assistant;
 }
 
-export function createApp({ store, port, staticDir, version = 'dev', subscriptions }: AppOptions): Hono {
+export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant }: AppOptions): Hono {
   const app = new Hono();
   /** Settings as the browser sees them: without subscription addresses. */
   const publicSettings = (): Record<string, unknown> => {
@@ -72,6 +75,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
       settings: publicSettings(),
       tz: store.tz,
       today: store.today(),
+      ai: assistant?.info() ?? { enabled: false },
       version,
     }),
   );
@@ -192,6 +196,21 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return c.json({ error: 'expected from and to as YYYY-MM-DD' }, 400);
     return c.json(subscriptions ? subscriptions.occurrences(from, to) : []);
   });
+
+  // ── The AI assistant (optional) ─────────────────────────────────────
+  const ai = async (c: Context, run: (a: Assistant, body: Record<string, unknown>) => Promise<unknown>) => {
+    if (!assistant || !assistant.info().enabled) return c.json({ error: 'The assistant is off. See Settings → AI assistant.' }, 503);
+    try {
+      return c.json(await run(assistant, await json(c)));
+    } catch (err) {
+      if (err instanceof AiError) return c.json({ error: err.message }, err.status as 400 | 502 | 503);
+      throw err;
+    }
+  };
+  app.get('/api/ai', (c) => c.json(assistant?.info() ?? { enabled: false }));
+  app.post('/api/ai/summarize', (c) => ai(c, (a, body) => a.summarize(String(body.id))));
+  app.post('/api/ai/links', (c) => ai(c, (a, body) => a.suggestLinks(String(body.id))));
+  app.post('/api/ai/ask', (c) => ai(c, (a, body) => a.ask(typeof body.question === 'string' ? body.question : '')));
 
   app.get('/api/export/calendar.ics', (c) => {
     c.header('content-type', 'text/calendar; charset=utf-8');

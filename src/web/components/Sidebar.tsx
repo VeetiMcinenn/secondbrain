@@ -11,6 +11,8 @@ export interface NavEntry {
   label: MessageKey;
   keys?: string;
   count?: () => number;
+  /** Shown only when this returns true. */
+  visible?: () => boolean;
 }
 
 /** The main navigation; later milestones append their views here. */
@@ -50,7 +52,7 @@ export function Sidebar({ onCapture, onPalette }: { onCapture: () => void; onPal
           <kbd>Ctrl K</kbd>
         </button>
         <ul className="nav">
-          {NAV.map((entry) => (
+          {NAV.filter((entry) => !entry.visible || entry.visible()).map((entry) => (
             <li key={entry.path}>
               <a href={`#${entry.path}`} className={active(entry.path) ? 'active' : ''} aria-current={active(entry.path) ? 'page' : undefined} title={entry.keys}>
                 <Icon name={entry.icon} />
