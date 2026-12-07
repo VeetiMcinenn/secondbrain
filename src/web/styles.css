@@ -3006,3 +3006,121 @@ button.light-dot {
     width: 96px;
   }
 }
+
+/* ── Commute (HSL) ────────────────────────────────────────────────── */
+
+.commute h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trips {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.trip {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.trip:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.trip-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.trip-time {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.trip.late .trip-time {
+  color: var(--warn);
+}
+.trip-places {
+  font-weight: 600;
+  min-width: 0;
+}
+.trip-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.legs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.leg + .leg::before {
+  content: '›';
+  color: var(--muted);
+  margin-right: 6px;
+}
+.leg.walk {
+  color: var(--muted);
+}
+.line {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #007ac9;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.line.mode-tram {
+  background: #00985f;
+}
+.line.mode-subway {
+  background: #ff6319;
+}
+.line.mode-rail {
+  background: #8c4799;
+}
+.line.mode-ferry {
+  background: #00b9e4;
+}
+.leg .delay {
+  color: var(--warn);
+  font-weight: 600;
+}
+.leg .early {
+  color: var(--ok);
+  font-weight: 600;
+}
+.rt {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+  vertical-align: middle;
+}
+.leave-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--link);
+}
+.leave-chip.soon {
+  background: var(--warn);
+  color: #fff;
+}
+.commute.setup .place-search {
+  margin-bottom: 8px;
+}
+.commute-margin input {
+  width: 64px;
+}

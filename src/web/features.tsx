@@ -25,6 +25,7 @@ import { TasksView } from './views/TasksView.tsx';
 import { todaySections, todayTop } from './views/TodayView.tsx';
 import { MorningBriefing } from './components/briefing.tsx';
 import { hueCommands } from './components/hue.tsx';
+import { CommuteCard } from './components/commute.tsx';
 import { LightsView } from './views/LightsView.tsx';
 
 function Subtasks({ item }: { item: Item }) {
@@ -152,3 +153,6 @@ NAV.push({ path: '/lights', icon: 'bulb', label: 'nav.lights', keys: 'G L', visi
 routes.lights = () => <LightsView />;
 gotoKeys.l = '/lights';
 commandProviders.push((_ctx, i18n, other) => hueCommands(i18n, other));
+
+// ── Commute (HSL): when to leave for the day's events ────────────────
+todayTop.splice(todayTop.findIndex((x) => x.key === 'briefing') + 1, 0, { key: 'commute', render: () => <CommuteCard /> });
