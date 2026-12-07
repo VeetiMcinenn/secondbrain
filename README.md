@@ -8,10 +8,12 @@ model, linked with `[[wiki links]]` and viewable in different ways.
 Your data stays on your machine as a SQLite database plus one readable
 markdown file per item. No cloud, no account, works offline.
 
-> **Status:** milestones 1–6 of 8 are done: storage; capture, notes and
-> linking; tasks, projects and daily planning; the calendar with repeating
-> events, time blocking and reminders; full-text search and the command
-> palette; the daily note and the weekly review. See [Roadmap](#roadmap).
+> **Status:** the core (milestones 1–7 of 8) is done: storage; capture,
+> notes, linking and the graph; tasks, projects and daily planning; the
+> calendar with repeating events, time blocking and reminders; full-text
+> search and the command palette; the daily note and the weekly review;
+> study periods and courses. Milestone 8 (optional extras) is next. See
+> [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -46,7 +48,7 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | `Ctrl+K` (also while typing) | Command palette: go to any item, view, tag or date; run actions |
 | `/` | Search everything |
 | `N` | New note |
-| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `R` / `G` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / weekly Review / Graph / Settings |
+| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `U` / `R` / `G` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / stUdy / weekly Review / Graph / Settings |
 | `G` then `J` | Today's daily note (journal) |
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
 | `X`, `D`, `1`–`3`, `M` | On a task: done, due date, priority, move to a project |
@@ -153,6 +155,26 @@ Everything is reachable with one key or one click. Press `?` for the list.
   *Finish the review* remembers the date; the Today page reminds you once a
   week has passed (or at the weekend, before your first review). The review
   is keyboard-friendly too: `J`/`K`, `X`, `D`, `Enter` work on its tasks.
+- **Study** (`G U`): university life by **study periods**. A period
+  (*Period II, 26.10.–18.12.*) has courses; a course has a code, credits,
+  a colour, a status (planned / active / done) and a grade. Its
+  **assignments** are tasks that belong to it, its **exams** are events
+  of kind *Exam*, and its **timetable** is its repeating events (lectures,
+  exercise sessions). The overview of a period shows:
+  - progress through the period (*Week 7 of 8 · 11 days left*) and
+    credits (planned / completed);
+  - a card per course: done/total tasks, what is overdue, the next
+    deadline, the exam with a countdown, the weekly timetable, and
+    buttons to add an assignment (quick-add syntax) or an exam (date,
+    time and length; it lands in the calendar with a reminder the day
+    before);
+  - every deadline and exam to come, week by week with ISO week numbers;
+  - all periods with their courses and credits.
+
+  `←` / `→` switch periods. Exams in the next three weeks also show on
+  the Today page, and course pages list the course's exams and timetable.
+  Set the kind of any course event (lecture, exercise session, exam,
+  other) on its page.
 - **Settings**: language (Finnish / English / follow the browser), theme
   (light / dark / system) and after how many days the weekly review calls
   an undated task stale. Dates are always day.month.year with a 24-hour
@@ -265,6 +287,7 @@ src/
 │   ├── text.ts     [[links]], #tags, Finnish sorting, file names
 │   ├── search.ts   the search query language and filters
 │   ├── review.ts   the weekly review lists
+│   ├── study.ts    periods, courses, exams and the period overview
 │   └── time.ts     dates, ISO weeks, Europe/Helsinki and DST
 ├── storage/    persistence
 │   ├── migrations/ numbered .sql files (schema version = PRAGMA user_version)
@@ -358,5 +381,5 @@ runs.
 | 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | ✅ done |
 | 5 | Search and command palette | ✅ done |
 | 6 | Daily note and weekly review | ✅ done |
-| 7 | Study periods and courses | next |
-| 8 | Optional: AI assistant, iCal/markdown import-export, calendar sync | |
+| 7 | Study periods and courses | ✅ done |
+| 8 | Optional: AI assistant, iCal/markdown import-export, calendar sync | next |
