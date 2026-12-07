@@ -126,6 +126,8 @@ export function seedSampleData(store: Store): { items: number } {
   make({ type: 'task', title: 'Return library books', due: d(-3), priority: 2, tags: ['errand'] });
   make({ type: 'task', title: 'Pay the electricity bill', due: d(6), tags: ['money'] });
   make({ type: 'task', title: 'Clean out old notes', status: 'todo', priority: 0, createdAt: `${d(-40)}T09:00:00.000Z`, updatedAt: `${d(-40)}T09:00:00.000Z` });
+  make({ type: 'task', title: 'Hear back from Liisa about the prototype grading', status: 'waiting', parentId: ui.id, createdAt: `${d(-9)}T12:00:00.000Z`, updatedAt: `${d(-9)}T12:00:00.000Z` });
+  make({ type: 'project', title: 'Learn Swedish basics', status: 'active', body: 'Enough to order coffee in Stockholm. Duolingo or the language centre course?' });
 
   // ── Inbox and journal ─────────────────────────────────────────────
   store.capture('Look into Anki for exam flashcards');
