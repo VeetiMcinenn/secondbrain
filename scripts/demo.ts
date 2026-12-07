@@ -12,6 +12,9 @@ await ensureWebBuild();
 const dataDir = resolve('demo-data');
 if (existsSync('.env')) process.loadEnvFile('.env'); // e.g. the AI assistant's settings; values already set win
 const port = Number(process.env.SECONDBRAIN_DEMO_PORT ?? 4311);
+// Phone access is for your real data: the demo has it only when SECONDBRAIN_DEMO_REMOTE_PORT is set.
+if (process.env.SECONDBRAIN_DEMO_REMOTE_PORT) process.env.SECONDBRAIN_REMOTE_PORT = process.env.SECONDBRAIN_DEMO_REMOTE_PORT;
+else for (const name of ['SECONDBRAIN_REMOTE_URL', 'SECONDBRAIN_REMOTE_PASSCODE_HASH']) delete process.env[name];
 const tz = process.env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';
 
 if (existsSync(dataDir)) rmSync(dataDir, { recursive: true, force: true });

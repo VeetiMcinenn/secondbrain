@@ -11,6 +11,7 @@ import { ExternalEventDialog } from './components/external.tsx';
 import { ItemView } from './components/ItemView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Toasts } from './components/ui.tsx';
+import { viaRemote } from './components/remote.tsx';
 import { rememberVisit } from './lib/recent.ts';
 import { InboxView } from './views/InboxView.tsx';
 import { CapturePage, SettingsView, ShortcutHelp, TrashView } from './views/misc.tsx';
@@ -129,7 +130,7 @@ export function App() {
       <main className="main" id="main">
         {s.offline && (
           <div className="offline-banner" role="alert">
-            {t('offline')}
+            {t(viaRemote() ? 'remote.offline' : 'offline')}
           </div>
         )}
         <View route={route} />

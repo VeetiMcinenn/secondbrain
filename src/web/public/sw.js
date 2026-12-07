@@ -22,8 +22,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put('/', copy));
+          // Keep only the real app for offline use (not the phone's sign-in page).
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put('/', copy));
+          }
           return res;
         })
         .catch(() => caches.match('/')),

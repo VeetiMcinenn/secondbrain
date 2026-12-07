@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import type { Hono } from 'hono';
 import { createApp } from '../../src/server/app.ts';
 import { openTestStore, type TestStore } from '../helpers.ts';
 
 const BASE = 'http://127.0.0.1:4310';
 let t: TestStore;
-let app: Hono;
+let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
   t = openTestStore();

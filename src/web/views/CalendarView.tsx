@@ -85,7 +85,8 @@ export function CalendarView({ route }: { route: Route }) {
   const { t, lang } = useI18n();
   const today = s.today();
   const stored = localStorage.getItem(LAST_VIEW) as View | null;
-  const view: View = VIEWS.includes(route.parts[1] as View) ? (route.parts[1] as View) : stored && VIEWS.includes(stored) ? stored : 'week';
+  const fallback: View = matchMedia('(max-width: 760px)').matches ? 'agenda' : 'week'; // a week's columns do not fit a phone
+  const view: View = VIEWS.includes(route.parts[1] as View) ? (route.parts[1] as View) : stored && VIEWS.includes(stored) ? stored : fallback;
   const date = route.parts[2] && isDate(route.parts[2]) ? route.parts[2] : today;
   const [creating, setCreating] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ run: (scope: Scope) => void } | null>(null);

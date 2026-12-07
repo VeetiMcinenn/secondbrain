@@ -13,6 +13,7 @@ import { aiConfigFromEnv, Assistant } from './ai.ts';
 import { WeatherService } from './weather.ts';
 import { hueConfigFromEnv, HueService } from './hue.ts';
 import { commuteConfigFromEnv, CommuteService } from './commute.ts';
+import { RemoteAccess, remoteConfigFromEnv } from './remote.ts';
 
 export interface ServerConfig {
   dataDir: string;
@@ -42,7 +43,9 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   const hueConfig = hueConfigFromEnv(process.env);
   const hue = new HueService(hueConfig.config, { problem: hueConfig.problem });
   const commute = new CommuteService(commuteConfigFromEnv(process.env), { dataDir: config.dataDir, tz: config.tz });
-  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant, weather, hue, commute });
+  const remoteEnv = remoteConfigFromEnv(process.env, config.port);
+  const remote = new RemoteAccess(remoteEnv.config, { problem: remoteEnv.problem });
+  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant, weather, hue, commute, remote });
   const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, (info) => {
     console.log(`Second Brain ${version} → http://127.0.0.1:${info.port}`);
     console.log(`Data folder: ${config.dataDir}`);
@@ -53,6 +56,7 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
     if (lights.enabled) console.log(`Philips Hue: bridge at ${lights.bridge}`);
     else if (lights.problem) console.log(`Philips Hue is off: ${lights.problem}`);
     if (commute.info().enabled) console.log('Commute (HSL): on');
+    if (remoteEnv.problem) console.log(`Phone access is off: ${remoteEnv.problem}`);
   });
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {
@@ -62,9 +66,22 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
     }
     process.exit(1);
   });
+  // Phone access: a second listener that only Tailscale forwards to. Requests on
+  // it are marked `remote`, so they need the passcode (app.ts).
+  const phone = remoteEnv.config;
+  const remoteServer = phone
+    ? serve({ fetch: (req, env) => app.fetch(req, { ...env, remote: true }), port: phone.port, hostname: '127.0.0.1' }, () =>
+        console.log(`Phone access (Tailscale): ${phone.url} (passcode required)`),
+      )
+    : null;
+  remoteServer?.on('error', (err: NodeJS.ErrnoException) => {
+    const reason = err.code === 'EADDRINUSE' ? `port ${phone?.port} is already in use (set SECONDBRAIN_REMOTE_PORT)` : err.message;
+    console.error(`Phone access is off: ${reason}`);
+  });
   const close = (): void => {
     stopDailyNotes();
     subscriptions.stop();
+    remoteServer?.close();
     server.close();
     store.close();
   };

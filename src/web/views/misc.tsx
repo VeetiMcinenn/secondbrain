@@ -15,6 +15,7 @@ import { AiStatus } from '../components/assistant.tsx';
 import { WeatherSettings } from '../components/briefing.tsx';
 import { HueSettings } from '../components/hue.tsx';
 import { CommuteSettings } from '../components/commute.tsx';
+import { RemoteSettings } from '../components/remote.tsx';
 import { ago } from '../lib/format.ts';
 
 export function SettingsView() {
@@ -72,6 +73,7 @@ export function SettingsView() {
           {t('settings.version')} {s.serverVersion}
         </p>
       </section>
+      <RemoteSettings />
       <WeatherSettings />
       <CommuteSettings />
       <HueSettings />

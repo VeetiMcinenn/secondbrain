@@ -18,7 +18,8 @@
     "check": "npm run typecheck && npm test && node scripts/check-privacy.ts && npm run build",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.ts",
     "reindex": "node --disable-warning=ExperimentalWarning scripts/reindex.ts",
-    "hue:pair": "node --disable-warning=ExperimentalWarning scripts/hue-pair.ts"
+    "hue:pair": "node --disable-warning=ExperimentalWarning scripts/hue-pair.ts",
+    "remote:setup": "node --disable-warning=ExperimentalWarning scripts/remote-setup.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

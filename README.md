@@ -318,6 +318,59 @@ Digitransit gets each event's place text once (the answer is kept in
 50 m, the event places and the times. The key stays in `.env` and is never
 logged or sent to the browser.
 
+### Phone access with Tailscale (optional)
+
+Open Second Brain on your phone, at home or away, without putting it on the
+internet. [Tailscale](https://tailscale.com) (free for personal use) joins
+your own devices into a private, encrypted network. The phone opens the
+laptop's private address there, and everything behind it needs a passcode.
+Your data stays on the laptop.
+
+**Set up** (once):
+
+1. Install Tailscale on the phone and on this computer, and sign in to both
+   with the same account.
+2. On the computer, in PowerShell or Windows Terminal in the app folder:
+
+   ```sh
+   npm run remote:setup
+   ```
+
+   It finds this computer's Tailscale address (like
+   `https://laptop.tail1234.ts.net`), asks you to choose a passcode (typed
+   hidden, at least 6 characters) and tells Tailscale to forward the address
+   to Second Brain. The first time, Tailscale may print a link to switch on
+   HTTPS for your account: open it, approve, and run the command again.
+3. Restart Second Brain (`npm start`). *Settings → Phone access* shows the
+   address.
+4. On the phone, switch Tailscale on, open the address in Safari and sign in.
+   *Share → Add to Home Screen* makes it open like an app (sign in once more
+   there: a home-screen app keeps its own sign-in).
+
+**How it is protected:**
+
+- Tailscale forwards the address to a second, phone-only port
+  (127.0.0.1:4312). Everything that arrives there needs the passcode; the
+  laptop's own address (port 4310) works as before.
+- Only devices signed in to your Tailscale account can reach the address,
+  over HTTPS inside Tailscale's encrypted tunnel. Requests from the public
+  internet (Tailscale Funnel) are refused even if Funnel is switched on.
+- The passcode is kept only as a scrypt hash in `.env`. A sign-in lasts 90
+  days, in a cookie that page scripts cannot read. After 5 wrong passcodes
+  in a row, signing in pauses for 15 minutes; the terminal running the app
+  logs every wrong try.
+- *Settings → Phone access → Sign out on this device* signs one device out.
+  Running `npm run remote:setup` again with a new passcode signs every
+  device out.
+- HTTPS certificates are public, so the machine name (e.g.
+  `laptop.tail1234.ts.net`) appears in public certificate logs. That shows
+  the name only; nobody outside your tailnet can connect to it.
+
+**Limits:** the laptop has to be awake, online and running Second Brain.
+When it is not, the phone says it cannot reach the laptop. The lights work
+from the phone wherever you are, as long as the laptop is at home. To turn
+phone access off: `npm run remote:setup -- --off`, then restart.
+
 ## Your data
 
 Everything lives in one folder (default `data/`, gitignored):
@@ -460,6 +513,9 @@ Copy `.env.example` to `.env` (gitignored) and adjust:
 | `SECONDBRAIN_HUE_KEY` | | The bridge's application key. Set by `npm run hue:pair`; never shown |
 | `SECONDBRAIN_DIGITRANSIT_KEY` | *(empty: off)* | Your Digitransit API key for the HSL commute ([get one](https://portal-api.digitransit.fi/)); never shown |
 | `SECONDBRAIN_DIGITRANSIT_URL` | `https://api.digitransit.fi` | Only for testing against another server |
+| `SECONDBRAIN_REMOTE_URL` | *(empty: off)* | Phone access: this computer's Tailscale address, e.g. `https://laptop.tail1234.ts.net`. Set by `npm run remote:setup` |
+| `SECONDBRAIN_REMOTE_PASSCODE_HASH` | | Phone access: the passcode's scrypt hash (never the passcode itself). Set by `npm run remote:setup` |
+| `SECONDBRAIN_REMOTE_PORT` | `4312` | Phone access: the local port Tailscale forwards to (127.0.0.1 only) |
 
 The key belongs only in `.env`, which is gitignored; the pre-commit hook
 also refuses anything that looks like an API key.
@@ -537,7 +593,10 @@ rebuilt by `npm run reindex`.
 
 **Security.** The server binds to 127.0.0.1, rejects requests whose `Host` is
 not this machine (DNS rebinding) and refuses cross-origin or non-JSON writes,
-so websites you visit cannot read or change your data.
+so websites you visit cannot read or change your data. Phone access adds a
+second listener, also on 127.0.0.1, that answers only to your Tailscale
+address and needs a passcode sign-in for everything except the sign-in page
+and the app icons (`src/server/remote.ts`).
 
 ## Development
 
@@ -592,16 +651,19 @@ runs.
 
 - Two-way calendar sync (CalDAV). Subscriptions are read-only; export with
   `.ics`.
-- Access from the phone. The server listens on 127.0.0.1 only, so your
-  data is never exposed on the network. On the computer it installs as a
-  desktop app (see Quick start).
+- Phone access without the laptop. There is no cloud copy, so the laptop
+  has to be awake; a small always-on computer at home (such as a Raspberry
+  Pi) could run the app instead. There is no list of signed-in devices (sign
+  out per device, or change the passcode to sign out everywhere), and
+  reminders are not pushed to the phone (they show in an open app window).
 - Assistant chat history, embeddings and automatic tagging. Each question
   stands alone and retrieval uses the built-in full-text index.
 - Hue extras: creating or editing scenes, effects and animations,
   schedules, sensors and live updates (the Lights page polls instead). Make
   scenes in the Hue app; they show up here.
-- Control from outside home. The app talks to the bridge only on the local
-  network, not through Philips' cloud.
+- Control through Philips' cloud. The app talks to the bridge only on the
+  local network; away from home, use phone access (the laptop has to be at
+  home and awake).
 - Commute extras: city bikes, cars, walking speed and route preferences,
   travel blocks in the calendar views, and guessing whether you go home
   between events far apart (it goes straight to the next place). Only the
