@@ -3127,3 +3127,19 @@ button.light-dot {
 .commute-from {
   margin: 8px 0 0;
 }
+
+/* ── Phone access (Tailscale) ────────────────────────────────────── */
+
+.remote-settings .remote-url {
+  font-family: var(--mono);
+  word-break: break-all;
+  user-select: all;
+}
+
+/* On a phone, a row's details (date, priority, course, tags) wrap instead of being cut off. */
+@media (max-width: 760px) {
+  .row-meta {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+}
