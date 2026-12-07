@@ -260,6 +260,15 @@ export class ClientStore {
     });
   }
 
+  /** Tick a task done (or reopen it). Returns the new status. */
+  toggleDone(id: string): string | null {
+    const item = this.items.get(id);
+    if (!item || item.type !== 'task') return null;
+    const status = item.status === 'done' ? 'todo' : 'done';
+    this.update(id, { status });
+    return status;
+  }
+
   /** Quick capture: first line → title, #tags → tags, lands in the inbox. */
   capture(text: string): Item | null {
     const { title, body } = splitCapture(text);
