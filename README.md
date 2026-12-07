@@ -46,7 +46,7 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | `Ctrl+K` (also while typing) | Command palette: go to any item, view, tag or date; run actions |
 | `/` | Search everything |
 | `N` | New note |
-| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `R` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / weekly Review / Settings |
+| `G` then `T` / `I` / `K` / `C` / `N` / `P` / `R` / `G` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / weekly Review / Graph / Settings |
 | `G` then `J` | Today's daily note (journal) |
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
 | `X`, `D`, `1`–`3`, `M` | On a task: done, due date, priority, move to a project |
@@ -67,6 +67,13 @@ Everything is reachable with one key or one click. Press `?` for the list.
 - **Typed links**: besides `[[mentions]]`, an item can *belong to* a project,
   course or parent task, and have manual links of any type (`related`,
   `supports`, …).
+- **Graph** (`G G`): every linked item as a dot coloured by type, links as
+  lines (dashed for *belongs to*). Hover to light up an item's connections,
+  click to open it, `Shift`+click to show only its neighbourhood (1–3 steps;
+  the graph button on any item page does the same). Wheel zooms, dragging
+  pans, `F` fits, the type buttons filter, and *Show items without links*
+  adds the loose ends. The layout is computed locally and is the same every
+  time for the same data.
 - **Checklists**: `- [ ] item` in a note renders as a checkbox you can tick.
 - **Tasks** have a status (to do, doing, waiting, done, cancelled), a
   priority (P1–P3), a due date or due time, an optional reserved time slot,
@@ -268,7 +275,7 @@ src/
 ├── server/     HTTP API (app.ts), entry point (main.ts), daily notes (daily.ts)
 └── web/        the interface (React)
     ├── app/        client store (optimistic sync), router, i18n, shortcuts
-    ├── lib/        pure helpers: date formats, markdown, fuzzy matching, palette ranking
+    ├── lib/        pure helpers: date formats, markdown, fuzzy matching, palette ranking, graph layout
     ├── components/ item page, editor, pickers, command palette, sidebar…
     └── views/      Today, Inbox, Notes, Tasks, Calendar, Search, Settings…
 sample/         fictional demo data
