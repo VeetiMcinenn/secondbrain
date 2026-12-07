@@ -14,7 +14,7 @@ import { describeRRule } from '../lib/recurrence-text.ts';
 import { DateInput } from './DateInput.tsx';
 import { Icon } from './Icon.tsx';
 import { Modal } from './ui.tsx';
-import { PALETTE } from '../views/CalendarView.tsx';
+import { PALETTE } from '../lib/colors.ts';
 
 /** A course's colour (props.color, the same palette as the calendar). */
 export function courseColor(course: Item | undefined): string {

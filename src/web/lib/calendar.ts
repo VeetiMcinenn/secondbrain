@@ -28,6 +28,8 @@ export interface CalEntry {
   /** A later occurrence of a recurring task: shown, but not movable or completable. */
   ghost: boolean;
   done: boolean;
+  /** Set for events from a read-only calendar subscription (not items: cannot be moved or edited). */
+  external?: { calendar: string; name: string; color: string };
 }
 
 export const DEFAULT_EVENT_MINUTES = 60;

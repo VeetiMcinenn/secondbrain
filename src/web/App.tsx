@@ -7,6 +7,7 @@ import { itemPath, navigate, useRoute, type Route } from './app/router.ts';
 import { store, useStore } from './app/store.ts';
 import { CaptureDialog } from './components/CaptureDialog.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
+import { ExternalEventDialog } from './components/external.tsx';
 import { ItemView } from './components/ItemView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Toasts } from './components/ui.tsx';
@@ -134,6 +135,7 @@ export function App() {
         <View route={route} />
       </main>
       {capture && <CaptureDialog onClose={() => setCapture(false)} />}
+      <ExternalEventDialog />
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {palette && (
         <CommandPalette
