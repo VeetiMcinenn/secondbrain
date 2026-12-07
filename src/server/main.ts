@@ -10,6 +10,7 @@ import { createApp } from './app.ts';
 import { keepDailyNotes } from './daily.ts';
 import { Subscriptions } from './subscriptions.ts';
 import { aiConfigFromEnv, Assistant } from './ai.ts';
+import { WeatherService } from './weather.ts';
 
 export interface ServerConfig {
   dataDir: string;
@@ -35,7 +36,8 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   subscriptions.start();
   const aiConfig = aiConfigFromEnv(process.env);
   const assistant = new Assistant(store, aiConfig.config, { problem: aiConfig.problem });
-  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant });
+  const weather = new WeatherService({ dataDir: config.dataDir, tz: config.tz });
+  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant, weather });
   const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, (info) => {
     console.log(`Second Brain ${version} → http://127.0.0.1:${info.port}`);
     console.log(`Data folder: ${config.dataDir}`);

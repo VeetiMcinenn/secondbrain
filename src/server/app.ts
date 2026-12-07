@@ -10,6 +10,7 @@ import { ValidationError } from '../core/items.ts';
 import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../storage/store.ts';
 import { displayUrl, type Subscriptions } from './subscriptions.ts';
 import { AiError, type Assistant } from './ai.ts';
+import { placeFromSettings, type WeatherService } from './weather.ts';
 
 export interface AppOptions {
   store: Store;
@@ -21,9 +22,11 @@ export interface AppOptions {
   subscriptions?: Subscriptions;
   /** The optional AI assistant. */
   assistant?: Assistant;
+  /** Weather for the Today page. */
+  weather?: WeatherService;
 }
 
-export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant }: AppOptions): Hono {
+export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather }: AppOptions): Hono {
   const app = new Hono();
   /** Settings as the browser sees them: without subscription addresses. */
   const publicSettings = (): Record<string, unknown> => {
@@ -197,6 +200,21 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     return c.json(subscriptions ? subscriptions.occurrences(from, to) : []);
   });
 
+  // ── Weather for the Today page ──────────────────────────────────────
+  app.get('/api/weather', async (c) => {
+    const place = placeFromSettings(store.settings().weatherPlace);
+    if (!weather) return c.json({ place, forecast: null, fetchedAt: null, error: null });
+    return c.json(await weather.report(place));
+  });
+  app.get('/api/weather/places', async (c) => {
+    if (!weather) return c.json([]);
+    try {
+      return c.json(await weather.searchPlaces(c.req.query('q') ?? '', c.req.query('lang') === 'fi' ? 'fi' : 'en'));
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 502);
+    }
+  });
+
   // ── The AI assistant (optional) ─────────────────────────────────────
   const ai = async (c: Context, run: (a: Assistant, body: Record<string, unknown>) => Promise<unknown>) => {
     if (!assistant || !assistant.info().enabled) return c.json({ error: 'The assistant is off. See Settings → AI assistant.' }, 503);
@@ -259,6 +277,8 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
   app.patch('/api/settings', async (c) => {
     // Subscriptions have their own endpoints (their addresses can hold secrets).
     const { subscriptions: _ignored, ...patch } = await json(c);
+    // The weather place is checked and rounded here; anything invalid clears it.
+    if ('weatherPlace' in patch) patch.weatherPlace = patch.weatherPlace === null ? null : placeFromSettings(patch.weatherPlace);
     store.updateSettings(patch);
     return c.json(publicSettings());
   });
