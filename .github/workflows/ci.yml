@@ -36,3 +36,5 @@ jobs:
       - run: npm test
       - name: Privacy check (no personal data or secrets tracked)
         run: node scripts/check-privacy.ts
+      - name: Build the web app
+        run: npm run build

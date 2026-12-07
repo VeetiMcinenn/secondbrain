@@ -8,8 +8,8 @@ model, linked with `[[wiki links]]` and viewable in different ways.
 Your data stays on your machine as a SQLite database plus one readable
 markdown file per item. No cloud, no account, works offline.
 
-> **Status:** milestone 1 of 8 (data model and storage) is done. The web
-> interface arrives in milestone 2. See [Roadmap](#roadmap).
+> **Status:** milestones 1–2 of 8 are done: storage, and the web app with
+> capture, notes and linking. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -26,7 +26,44 @@ npm start          # your own data on http://127.0.0.1:4310
 
 `npm run demo` wipes and re-creates `demo-data/` every time, so you can play
 freely. `npm start` uses `data/`, which starts empty and is never touched by
-the demo.
+the demo. Both build the web app first when the code has changed (a few
+seconds, only after updates).
+
+**Install it as an app.** Open http://127.0.0.1:4310 in Edge or Chrome and
+choose *Install Second Brain* (the icon at the right end of the address bar).
+You get a normal window with its own taskbar icon; right-click the icon for
+*Quick capture*. The server must be running (`npm start`).
+
+## Using Second Brain
+
+Everything is reachable with one key or one click. Press `?` for the list.
+
+| Key | Action |
+| --- | --- |
+| `C` (or `Ctrl+Shift+Space` while typing) | Quick capture to the inbox |
+| `N` | New note |
+| `G` then `T` / `I` / `N` / `S` | Go to Today / Inbox / Notes / Settings |
+| `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
+| `E`, `Esc` | Edit the open item, stop editing |
+| `[[` | Link another item while writing |
+
+- **Capture** (`C`): type a thought, press `Enter`. The first line becomes the
+  title and `#tags` become tags. It lands in the **Inbox**, where `T` turns it
+  into a task, `F` files it as a note, `P` files it into a project and `Del`
+  deletes it.
+- **Notes and linking**: write markdown. Type `[[` to link any item; pick one
+  or create a new one. A link to something that does not exist yet is shown
+  dashed; click it to create the note. Every item lists its **linked
+  mentions** (backlinks, with the sentence around the link) and **unlinked
+  mentions** (where its title appears as plain text, with a one-click
+  *Link*). Rename an item and links to it are updated everywhere.
+- **Typed links**: besides `[[mentions]]`, an item can *belong to* a project,
+  course or parent task, and have manual links of any type (`related`,
+  `supports`, …).
+- **Checklists**: `- [ ] item` in a note renders as a checkbox you can tick.
+- **Settings**: language (Finnish / English / follow the browser) and theme
+  (light / dark / system). Dates are always day.month.year with a 24-hour
+  clock, weeks start on Monday and show ISO week numbers.
 
 ## Your data
 
@@ -115,8 +152,17 @@ directly (built-in type stripping, no build step) and provides SQLite
 (`node:sqlite`, with FTS5 full-text search), so there are no native modules
 to compile. [Hono](https://hono.dev) serves a small JSON API.
 [Luxon](https://moment.github.io/luxon/) handles time zones and
-[yaml](https://eemeli.org/yaml/) the frontmatter. Tests use Node's built-in
-test runner. Four runtime dependencies in total.
+[yaml](https://eemeli.org/yaml/) the frontmatter. The interface is
+[React](https://react.dev) built with [Vite](https://vite.dev), with plain CSS
+and inline SVG icons; [marked](https://marked.js.org) renders markdown. Tests
+use Node's built-in test runner. Four runtime dependencies for the server; the
+web app's libraries are bundled at build time.
+
+**Fast by design.** The web app loads every item into memory once and renders
+from there, so views open instantly. Changes are applied on screen first and
+saved in the background (optimistic updates: no spinners), and the server
+pushes changes from other windows or from edited files over Server-Sent
+Events.
 
 ```
 src/
@@ -131,9 +177,14 @@ src/
 │   ├── store.ts    the Store: CRUD, links, sync with the vault
 │   ├── markdown.ts item ⇄ markdown file
 │   └── vault.ts    file layout and atomic writes
-└── server/     HTTP API (app.ts) and entry point (main.ts)
+├── server/     HTTP API (app.ts) and entry point (main.ts)
+└── web/        the interface (React)
+    ├── app/        client store (optimistic sync), router, i18n, shortcuts
+    ├── lib/        pure helpers: Finnish date formats, markdown, fuzzy search
+    ├── components/ item page, editor, pickers, sidebar…
+    └── views/      Today, Inbox, Notes, Settings, Trash…
 sample/         fictional demo data
-scripts/        demo, backup, reindex, privacy check
+scripts/        start, demo, dev, build, backup, reindex, privacy check
 test/           unit and integration tests
 ```
 
@@ -162,10 +213,14 @@ so websites you visit cannot read or change your data.
 ## Development
 
 ```sh
+npm run dev        # API + web app with hot reload on http://localhost:5173
 npm test           # all tests
-npm run typecheck  # TypeScript
-npm run check      # typecheck + tests + privacy check (same as CI)
+npm run typecheck  # TypeScript (server and web app)
+npm run check      # typecheck + tests + privacy check + build (same as CI)
 ```
+
+Try the dev server against the demo data with
+`SECONDBRAIN_DATA_DIR=demo-data npm run dev` (run `npm run demo` once first).
 
 ### Extending
 
@@ -178,6 +233,10 @@ npm run check      # typecheck + tests + privacy check (same as CI)
   `TYPE_FOLDERS` (`src/storage/vault.ts`).
 - **A new API endpoint:** add a route in `src/server/app.ts` and a test in
   `test/server/api.test.ts`.
+- **A new view:** add a component in `src/web/views/`, register its route in
+  `routes` (`src/web/App.tsx`), its sidebar entry in `NAV`
+  (`src/web/components/Sidebar.tsx`) and its strings in both languages in
+  `src/web/app/i18n.ts`.
 
 Work happens on one branch per milestone with a pull request; `main` always
 runs.
@@ -187,8 +246,8 @@ runs.
 | # | Milestone | Status |
 | --- | --- | --- |
 | 1 | Data model and storage | ✅ done |
-| 2 | Capture, notes and linking (web app) | next |
-| 3 | Tasks, projects, daily planning | |
+| 2 | Capture, notes and linking (web app) | ✅ done |
+| 3 | Tasks, projects, daily planning | next |
 | 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | |
 | 5 | Search and command palette | |
 | 6 | Daily note and weekly review | |
