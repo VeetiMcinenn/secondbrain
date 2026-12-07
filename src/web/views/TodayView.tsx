@@ -1,5 +1,6 @@
 // Today: the home page. Milestone 2 shows the inbox and recent work; the daily
 // planner and daily note join it in later milestones.
+import { Fragment } from 'react';
 import { useNow } from '../app/hooks.ts';
 import { useI18n } from '../app/i18n.ts';
 import { useStore } from '../app/store.ts';
@@ -9,6 +10,9 @@ import { ago, longDate, weekLabel } from '../lib/format.ts';
 
 /** Sections that later milestones add to the Today page. */
 export const todaySections: { key: string; render: () => React.ReactNode }[] = [];
+
+/** Shown first, right under the date (the morning briefing). */
+export const todayTop: { key: string; render: () => React.ReactNode }[] = [];
 
 export function TodayView() {
   const s = useStore();
@@ -27,6 +31,10 @@ export function TodayView() {
         <h1>{longDate(today, lang)}</h1>
         <span className="subtitle">{weekLabel(today, lang)}</span>
       </header>
+
+      {todayTop.map((section) => (
+        <Fragment key={section.key}>{section.render()}</Fragment>
+      ))}
 
       <a className="card inbox-card" href="#/inbox">
         <Icon name="inbox" size={18} />

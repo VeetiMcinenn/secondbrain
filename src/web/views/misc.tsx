@@ -12,6 +12,7 @@ import { EmptyState, Kbd, Modal } from '../components/ui.tsx';
 import { ImportExport } from '../components/ImportExport.tsx';
 import { SubscriptionsPanel } from '../components/external.tsx';
 import { AiStatus } from '../components/assistant.tsx';
+import { WeatherSettings } from '../components/briefing.tsx';
 import { ago } from '../lib/format.ts';
 
 export function SettingsView() {
@@ -69,6 +70,7 @@ export function SettingsView() {
           {t('settings.version')} {s.serverVersion}
         </p>
       </section>
+      <WeatherSettings />
       <AiStatus />
       <SubscriptionsPanel />
       <ImportExport />

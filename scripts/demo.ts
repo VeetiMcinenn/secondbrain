@@ -17,6 +17,7 @@ const tz = process.env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';
 if (existsSync(dataDir)) rmSync(dataDir, { recursive: true, force: true });
 const seeding = new Store({ dataDir, tz });
 const { items } = seedSampleData(seeding);
+seeding.updateSettings({ weatherPlace: { name: 'Helsinki', region: 'Uusimaa', lat: 60.17, lon: 24.94 } });
 seeding.close();
 console.log(`Demo data: ${items} fictional items in ${dataDir}`);
 
