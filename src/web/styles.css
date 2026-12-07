@@ -3124,3 +3124,6 @@ button.light-dot {
 .commute-margin input {
   width: 64px;
 }
+.commute-from {
+  margin: 8px 0 0;
+}
