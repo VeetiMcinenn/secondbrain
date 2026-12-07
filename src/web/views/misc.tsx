@@ -93,6 +93,8 @@ export function ShortcutList() {
   const rows: [React.ReactNode, string][] = [
     [<><Kbd>C</Kbd> / <Kbd>Ctrl</Kbd>+<Kbd>Shift</Kbd>+<Kbd>Space</Kbd></>, t('shortcuts.capture')],
     [<Kbd>N</Kbd>, t('shortcuts.new')],
+    [<><Kbd>Ctrl</Kbd>+<Kbd>K</Kbd></>, t('shortcuts.palette')],
+    [<Kbd>/</Kbd>, t('shortcuts.search')],
     [<><Kbd>G</Kbd> <Kbd>T</Kbd>/<Kbd>I</Kbd>/<Kbd>N</Kbd>/<Kbd>S</Kbd></>, t('shortcuts.goto')],
     [<><Kbd>J</Kbd>/<Kbd>K</Kbd>, <Kbd>↑</Kbd>/<Kbd>↓</Kbd>, <Kbd>Enter</Kbd></>, t('shortcuts.move')],
     [<Kbd>E</Kbd>, t('shortcuts.edit')],
