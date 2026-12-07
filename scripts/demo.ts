@@ -17,7 +17,8 @@ const tz = process.env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';
 if (existsSync(dataDir)) rmSync(dataDir, { recursive: true, force: true });
 const seeding = new Store({ dataDir, tz });
 const { items } = seedSampleData(seeding);
-seeding.updateSettings({ weatherPlace: { name: 'Helsinki', region: 'Uusimaa', lat: 60.17, lon: 24.94 } });
+// The commute starts from a public square (it needs SECONDBRAIN_DIGITRANSIT_KEY in .env).
+seeding.updateSettings({ weatherPlace: { name: 'Helsinki', region: 'Uusimaa', lat: 60.17, lon: 24.94 }, commuteHome: { label: 'Hakaniemen tori, Helsinki', lat: 60.1789, lon: 24.9514 } });
 seeding.close();
 console.log(`Demo data: ${items} fictional items in ${dataDir}`);
 
