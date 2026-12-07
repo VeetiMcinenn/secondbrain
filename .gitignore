@@ -1,0 +1,31 @@
+# ── Personal data: NEVER commit ─────────────────────────────────────────
+# Your real notes, tasks and calendar live here (see README → "Your data").
+/data/
+/demo-data/
+/backups/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# ── Dependencies and build output ──────────────────────────────────────
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# ── OS and editor clutter ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+npm-debug.log*

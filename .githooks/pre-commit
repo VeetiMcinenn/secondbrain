@@ -1,0 +1,31 @@
+#!/bin/sh
+# Privacy guard: refuse to commit personal data, databases or secrets.
+# Installed automatically by `npm install` (it sets core.hooksPath=.githooks).
+# The same rules run in CI via scripts/check-privacy.ts.
+
+staged=$(git diff --cached --name-only --diff-filter=ACMRT)
+
+blocked=$(printf '%s\n' "$staged" \
+  | grep -E '^(data|demo-data|backups)/|\.(db|db-wal|db-shm|db-journal|sqlite|sqlite3)$|(^|/)\.env($|\.)' \
+  | grep -v -E '(^|/)\.env\.example$')
+
+if [ -n "$blocked" ]; then
+  echo "pre-commit: refusing to commit personal data or secrets:" >&2
+  printf '%s\n' "$blocked" | sed 's/^/  /' >&2
+  echo "Unstage with: git restore --staged <path>" >&2
+  exit 1
+fi
+
+# Look for things that look like real credentials in the added lines.
+secrets=$(git diff --cached -U0 --diff-filter=ACMRT -- . ':(exclude)scripts/check-privacy.ts' ':(exclude).githooks/pre-commit' \
+  | grep -E '^\+' \
+  | grep -E 'sk-ant-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{32,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|gho_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
+
+if [ -n "$secrets" ]; then
+  echo "pre-commit: the staged changes look like they contain a secret:" >&2
+  printf '%s\n' "$secrets" | cut -c1-80 | sed 's/^/  /' >&2
+  echo "Move it to .env (gitignored) and reference it via an environment variable." >&2
+  exit 1
+fi
+
+exit 0

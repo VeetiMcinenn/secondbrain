@@ -1,0 +1,25 @@
+// `npm run demo`: start the app on a throwaway copy of fictional sample data
+// (./demo-data, port 4311). Your real data folder is never touched.
+import { existsSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Store } from '../src/storage/store.ts';
+import { startServer } from '../src/server/main.ts';
+import { seedSampleData } from '../sample/seed.ts';
+
+const dataDir = resolve('demo-data');
+const port = Number(process.env.SECONDBRAIN_DEMO_PORT ?? 4311);
+const tz = process.env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';
+
+if (existsSync(dataDir)) rmSync(dataDir, { recursive: true, force: true });
+const seeding = new Store({ dataDir, tz });
+const { items } = seedSampleData(seeding);
+seeding.close();
+console.log(`Demo data: ${items} fictional items in ${dataDir}`);
+
+const { close } = startServer({ dataDir, port, tz });
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    close();
+    process.exit(0);
+  });
+}

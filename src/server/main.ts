@@ -1,0 +1,58 @@
+// Entry point: `npm start`. Opens the data folder, imports any outside edits,
+// watches the vault and serves the API + web app on http://127.0.0.1:<port>.
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serve } from '@hono/node-server';
+import { isValidTimeZone } from '../core/time.ts';
+import { Store } from '../storage/store.ts';
+import { createApp } from './app.ts';
+
+export interface ServerConfig {
+  dataDir: string;
+  port: number;
+  tz: string;
+}
+
+export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  if (env === process.env && existsSync('.env')) process.loadEnvFile('.env'); // values already set win
+  const port = Number(env.SECONDBRAIN_PORT ?? 4310);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Invalid SECONDBRAIN_PORT: ${env.SECONDBRAIN_PORT}`);
+  const tz = env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';
+  if (!isValidTimeZone(tz)) throw new Error(`Invalid SECONDBRAIN_TZ: ${tz}`);
+  return { dataDir: resolve(env.SECONDBRAIN_DATA_DIR ?? 'data'), port, tz };
+}
+
+export function startServer(config: ServerConfig): { store: Store; close: () => void } {
+  const version = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version as string;
+  const store = new Store({ dataDir: config.dataDir, tz: config.tz });
+  store.startWatching();
+  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version });
+  const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, (info) => {
+    console.log(`Second Brain ${version} → http://127.0.0.1:${info.port}`);
+    console.log(`Data folder: ${config.dataDir}`);
+  });
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${config.port} is already in use. Is Second Brain already running? (Set SECONDBRAIN_PORT to change it.)`);
+    } else {
+      console.error(err);
+    }
+    process.exit(1);
+  });
+  const close = (): void => {
+    server.close();
+    store.close();
+  };
+  return { store, close };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { close } = startServer(configFromEnv());
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      close();
+      process.exit(0);
+    });
+  }
+}

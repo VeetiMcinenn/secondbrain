@@ -1,0 +1,200 @@
+// HTTP API over the store. Listens on 127.0.0.1 only; requests must be
+// addressed to this machine (guards against DNS rebinding) and writes must be
+// same-origin JSON (guards against other websites posting to it).
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Hono, type Context } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { ValidationError } from '../core/items.ts';
+import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../storage/store.ts';
+
+export interface AppOptions {
+  store: Store;
+  port: number;
+  /** Built web app (dist/web). Served at / when present. */
+  staticDir?: string;
+  version?: string;
+}
+
+export function createApp({ store, port, staticDir, version = 'dev' }: AppOptions): Hono {
+  const app = new Hono();
+  const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]);
+
+  app.use('*', async (c, next) => {
+    const host = new URL(c.req.url).host;
+    if (!allowedHosts.has(host)) return c.text('Forbidden host', 403);
+    const method = c.req.method;
+    if (method !== 'GET' && method !== 'HEAD') {
+      const origin = c.req.header('origin');
+      if (origin && origin !== 'null' && !allowedHosts.has(safeHost(origin))) {
+        return c.json({ error: 'Cross-origin request refused' }, 403);
+      }
+      const hasBody = method === 'POST' || method === 'PATCH' || method === 'PUT';
+      if (hasBody && !(c.req.header('content-type') ?? '').startsWith('application/json')) {
+        return c.json({ error: 'Expected Content-Type: application/json' }, 415);
+      }
+    }
+    await next();
+  });
+
+  app.onError((err, c) => {
+    if (err instanceof ValidationError) return c.json({ error: err.message, field: err.field }, 400);
+    if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
+    if (err instanceof ConflictError) return c.json({ error: err.message }, 409);
+    if (err instanceof SyntaxError) return c.json({ error: 'Invalid JSON' }, 400);
+    console.error(err);
+    return c.json({ error: 'Internal error' }, 500);
+  });
+
+  /** Run a store command, tagging change events with the calling window's id. */
+  const as = <T>(c: Context, fn: () => T): T => store.withOrigin(c.req.header('x-client-id') ?? null, fn);
+  const json = async (c: Context): Promise<Record<string, unknown>> => {
+    const body = await c.req.json();
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new ValidationError('body', 'expected an object');
+    return body as Record<string, unknown>;
+  };
+
+  app.get('/api/health', (c) => c.json({ ok: true, version, items: store.all().length }));
+
+  app.get('/api/bootstrap', (c) =>
+    c.json({
+      items: store.all(),
+      links: store.links(),
+      settings: store.settings(),
+      tz: store.tz,
+      today: store.today(),
+      version,
+    }),
+  );
+
+  app.get('/api/items', (c) => {
+    const type = c.req.query('type');
+    const items = store.all();
+    return c.json(type ? items.filter((i) => i.type === type) : items);
+  });
+
+  app.get('/api/items/:id', (c) => {
+    const id = c.req.param('id');
+    return c.json({
+      item: store.require(id),
+      links: store.linksFrom(id),
+      backlinks: store.backlinks(id),
+      file: store.filePath(id),
+    });
+  });
+
+  app.post('/api/items', async (c) => {
+    const input = await json(c);
+    const item = as(c, () => store.create(input));
+    return c.json({ item, links: store.linksFrom(item.id) }, 201);
+  });
+
+  app.patch('/api/items/:id', async (c) => {
+    const patch = await json(c);
+    const item = as(c, () => store.update(c.req.param('id'), patch));
+    return c.json({ item, links: store.linksFrom(item.id) });
+  });
+
+  app.delete('/api/items/:id', (c) => {
+    as(c, () => store.remove(c.req.param('id')));
+    return c.body(null, 204);
+  });
+
+  app.post('/api/items/:id/restore', (c) => {
+    const item = as(c, () => store.restore(c.req.param('id')));
+    return c.json({ item, links: store.linksFrom(item.id) });
+  });
+
+  app.get('/api/trash', (c) => c.json(store.trash()));
+
+  app.delete('/api/trash/:id', (c) => {
+    as(c, () => store.purge(c.req.param('id')));
+    return c.body(null, 204);
+  });
+
+  app.post('/api/capture', async (c) => {
+    const { text } = await json(c);
+    if (typeof text !== 'string') throw new ValidationError('text', 'expected text');
+    const item = as(c, () => store.capture(text));
+    return c.json({ item, links: store.linksFrom(item.id) }, 201);
+  });
+
+  app.post('/api/journal', async (c) => {
+    const { date } = await json(c);
+    const item = as(c, () => store.ensureJournal(typeof date === 'string' ? date : undefined));
+    return c.json({ item, links: store.linksFrom(item.id) });
+  });
+
+  app.post('/api/links', async (c) => {
+    const { sourceId, type, targetId, targetTitle } = await json(c);
+    const link = as(c, () =>
+      store.addLink(String(sourceId), String(type), {
+        id: typeof targetId === 'string' ? targetId : null,
+        title: typeof targetTitle === 'string' ? targetTitle : null,
+      }),
+    );
+    return c.json(link, 201);
+  });
+
+  app.delete('/api/links', (c) => {
+    const q = (k: string) => c.req.query(k) ?? null;
+    as(c, () => store.removeLink(String(q('sourceId')), String(q('type')), { id: q('targetId'), title: q('targetTitle') }));
+    return c.body(null, 204);
+  });
+
+  app.get('/api/tags', (c) => c.json(store.tagCounts()));
+
+  app.get('/api/settings', (c) => c.json(store.settings()));
+
+  app.patch('/api/settings', async (c) => c.json(store.updateSettings(await json(c))));
+
+  app.post('/api/reconcile', (c) => c.json(as(c, () => store.reconcile())));
+
+  // Live updates for open windows (other windows' edits, files changed outside the app).
+  app.get('/api/events', (c) =>
+    streamSSE(c, async (stream) => {
+      const listener = (event: ChangeEvent): void => {
+        void stream.writeSSE({ event: 'change', data: JSON.stringify(event) });
+      };
+      store.on('change', listener);
+      stream.onAbort(() => {
+        store.off('change', listener);
+      });
+      await stream.writeSSE({ event: 'hello', data: JSON.stringify({ version }) });
+      while (!stream.aborted && !stream.closed) {
+        await stream.sleep(25_000);
+        await stream.writeSSE({ event: 'ping', data: '' });
+      }
+      store.off('change', listener);
+    }),
+  );
+
+  app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+
+  if (staticDir && existsSync(join(staticDir, 'index.html'))) {
+    app.use('/*', serveStatic({ root: staticDir }));
+    const index = readFileSync(join(staticDir, 'index.html'), 'utf8');
+    app.get('*', (c) => c.html(index));
+  } else {
+    app.get('/', (c) =>
+      c.html(
+        `<!doctype html><meta charset="utf-8"><title>Second Brain</title>
+         <body style="font-family:system-ui;max-width:40rem;margin:4rem auto;line-height:1.5">
+         <h1>Second Brain is running</h1>
+         <p>The API is up (<a href="/api/health">/api/health</a>). The web interface has not been built yet:
+         run <code>npm run build</code>.</p></body>`,
+      ),
+    );
+  }
+
+  return app;
+}
+
+function safeHost(origin: string): string {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return '';
+  }
+}

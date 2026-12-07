@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import type { Hono } from 'hono';
+import { createApp } from '../../src/server/app.ts';
+import { openTestStore, type TestStore } from '../helpers.ts';
+
+const BASE = 'http://127.0.0.1:4310';
+let t: TestStore;
+let app: Hono;
+
+beforeEach(() => {
+  t = openTestStore();
+  app = createApp({ store: t.store, port: 4310 });
+});
+afterEach(() => t.cleanup());
+
+const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+  app.request(`${BASE}${path}`, {
+    method,
+    headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+describe('API security', () => {
+  it('answers only requests addressed to this machine', async () => {
+    assert.equal((await app.request('http://localhost:4310/api/health')).status, 200);
+    assert.equal((await app.request('http://attacker.example:4310/api/health')).status, 403);
+  });
+
+  it('refuses cross-site and non-JSON writes', async () => {
+    const evil = await send('POST', '/api/capture', { text: 'x' }, { origin: 'https://evil.example' });
+    assert.equal(evil.status, 403);
+    const form = await app.request(`${BASE}/api/capture`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'text=x',
+    });
+    assert.equal(form.status, 415);
+    assert.equal(t.store.all().length, 0);
+  });
+});
+
+describe('API items', () => {
+  it('creates, reads, updates and deletes items', async () => {
+    const created = await send('POST', '/api/items', { type: 'task', title: 'Pay rent', due: '2026-12-31' });
+    assert.equal(created.status, 201);
+    const { item } = (await created.json()) as { item: { id: string } };
+
+    const fetched = (await (await send('GET', `/api/items/${item.id}`)).json()) as { item: { title: string }; file: string };
+    assert.equal(fetched.item.title, 'Pay rent');
+    assert.equal(fetched.file, 'Tasks/Pay rent.md');
+
+    const patched = await send('PATCH', `/api/items/${item.id}`, { status: 'done' });
+    assert.equal(((await patched.json()) as { item: { status: string } }).item.status, 'done');
+
+    assert.equal((await send('DELETE', `/api/items/${item.id}`)).status, 204);
+    assert.equal((await send('GET', `/api/items/${item.id}`)).status, 404);
+    assert.equal(((await (await send('GET', '/api/trash')).json()) as unknown[]).length, 1);
+  });
+
+  it('reports validation errors with the field name', async () => {
+    const res = await send('POST', '/api/items', { type: 'task', due: 'tomorrow' });
+    assert.equal(res.status, 400);
+    assert.equal(((await res.json()) as { field: string }).field, 'due');
+  });
+
+  it('captures to the inbox and returns everything in bootstrap', async () => {
+    assert.equal((await send('POST', '/api/capture', { text: 'Idea: weekly review on Fridays' })).status, 201);
+    const boot = (await (await send('GET', '/api/bootstrap')).json()) as {
+      items: { inbox: boolean }[];
+      settings: Record<string, unknown>;
+      tz: string;
+    };
+    assert.equal(boot.items.length, 1);
+    assert.ok(boot.items[0].inbox);
+    assert.equal(boot.tz, 'Europe/Helsinki');
+    assert.equal(boot.settings.language, 'auto');
+  });
+
+  it('links items and lists backlinks', async () => {
+    const a = t.store.create({ title: 'A' });
+    const b = t.store.create({ title: 'B' });
+    assert.equal((await send('POST', '/api/links', { sourceId: a.id, type: 'related', targetId: b.id })).status, 201);
+    const detail = (await (await send('GET', `/api/items/${b.id}`)).json()) as { backlinks: { type: string }[] };
+    assert.deepEqual(detail.backlinks.map((x) => x.type), ['related']);
+    const del = await send('DELETE', `/api/links?sourceId=${a.id}&type=related&targetId=${b.id}`);
+    assert.equal(del.status, 204);
+    assert.equal(t.store.linksFrom(a.id).length, 0);
+  });
+
+  it('stores settings', async () => {
+    const res = await send('PATCH', '/api/settings', { language: 'fi', theme: 'dark' });
+    const settings = (await res.json()) as Record<string, unknown>;
+    assert.equal(settings.language, 'fi');
+    assert.equal(t.store.settings().theme, 'dark');
+  });
+});
