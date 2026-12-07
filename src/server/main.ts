@@ -12,6 +12,7 @@ import { Subscriptions } from './subscriptions.ts';
 import { aiConfigFromEnv, Assistant } from './ai.ts';
 import { WeatherService } from './weather.ts';
 import { hueConfigFromEnv, HueService } from './hue.ts';
+import { commuteConfigFromEnv, CommuteService } from './commute.ts';
 
 export interface ServerConfig {
   dataDir: string;
@@ -40,7 +41,8 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   const weather = new WeatherService({ dataDir: config.dataDir, tz: config.tz });
   const hueConfig = hueConfigFromEnv(process.env);
   const hue = new HueService(hueConfig.config, { problem: hueConfig.problem });
-  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant, weather, hue });
+  const commute = new CommuteService(commuteConfigFromEnv(process.env), { dataDir: config.dataDir, tz: config.tz });
+  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant, weather, hue, commute });
   const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, (info) => {
     console.log(`Second Brain ${version} → http://127.0.0.1:${info.port}`);
     console.log(`Data folder: ${config.dataDir}`);
@@ -50,6 +52,7 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
     const lights = hue.info();
     if (lights.enabled) console.log(`Philips Hue: bridge at ${lights.bridge}`);
     else if (lights.problem) console.log(`Philips Hue is off: ${lights.problem}`);
+    if (commute.info().enabled) console.log('Commute (HSL): on');
   });
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {

@@ -13,6 +13,9 @@ import { AiError, type Assistant } from './ai.ts';
 import { placeFromSettings, type WeatherService } from './weather.ts';
 import { HueError, type HueService } from './hue.ts';
 import { HueCommandError } from '../core/hue.ts';
+import { CommuteError, type CommuteService } from './commute.ts';
+import { eventsForDay, homeFromSettings, marginFromSettings } from '../core/commute.ts';
+import { isDate } from '../core/time.ts';
 
 export interface AppOptions {
   store: Store;
@@ -28,9 +31,11 @@ export interface AppOptions {
   weather?: WeatherService;
   /** Philips Hue lights (optional). */
   hue?: HueService;
+  /** HSL commute planning (optional). */
+  commute?: CommuteService;
 }
 
-export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue }: AppOptions): Hono {
+export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue, commute }: AppOptions): Hono {
   const app = new Hono();
   /** Settings as the browser sees them: without subscription addresses. */
   const publicSettings = (): Record<string, unknown> => {
@@ -84,6 +89,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
       today: store.today(),
       ai: assistant?.info() ?? { enabled: false },
       hue: hue?.info() ?? { enabled: false },
+      commute: commute?.info() ?? { enabled: false },
       version,
     }),
   );
@@ -237,6 +243,28 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     }),
   );
 
+  // ── Commute (HSL) for the Today page ────────────────────────────────
+  app.get('/api/commute', async (c) => {
+    if (!commute || !commute.info().enabled) return c.json({ error: 'Commute planning is off: SECONDBRAIN_DIGITRANSIT_KEY is not set. See Settings → Commute.' }, 503);
+    const date = c.req.query('date') ?? store.today();
+    if (!isDate(date)) return c.json({ error: 'date must be YYYY-MM-DD' }, 400);
+    const settings = store.settings();
+    const home = homeFromSettings(settings.commuteHome);
+    // Nothing is sent anywhere before a starting point is chosen.
+    if (!home) return c.json({ date, home: null, trips: [], unplaced: [], fetchedAt: null, error: null });
+    const events = eventsForDay(store.all(), subscriptions?.occurrences(date, date) ?? [], date, store.tz);
+    return c.json(await commute.day(date, events, home, marginFromSettings(settings.commuteMargin)));
+  });
+  app.get('/api/commute/places', async (c) => {
+    if (!commute || !commute.info().enabled) return c.json([]);
+    try {
+      return c.json(await commute.searchPlaces(c.req.query('q') ?? '', c.req.query('lang') === 'en' ? 'en' : 'fi'));
+    } catch (err) {
+      if (err instanceof CommuteError) return c.json({ error: err.message }, err.status as 429 | 502 | 503);
+      throw err;
+    }
+  });
+
   // ── Weather for the Today page ──────────────────────────────────────
   app.get('/api/weather', async (c) => {
     const place = placeFromSettings(store.settings().weatherPlace);
@@ -316,6 +344,9 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     const { subscriptions: _ignored, ...patch } = await json(c);
     // The weather place is checked and rounded here; anything invalid clears it.
     if ('weatherPlace' in patch) patch.weatherPlace = patch.weatherPlace === null ? null : placeFromSettings(patch.weatherPlace);
+    // So is the commute's starting point; the margin is kept within 0–60 minutes.
+    if ('commuteHome' in patch) patch.commuteHome = homeFromSettings(patch.commuteHome);
+    if ('commuteMargin' in patch) patch.commuteMargin = marginFromSettings(patch.commuteMargin);
     store.updateSettings(patch);
     return c.json(publicSettings());
   });
