@@ -86,7 +86,28 @@ Everything is reachable with one key or one click. Press `?` for the list.
   tagged, priority 1). Dates can be typed in Finnish or English: `tänään`,
   `huomenna`, `pe`, `ensi ma`, `15.12.`, `+3`, `+2vk`, `fri 14.30`.
 - **Today** is the daily plan: overdue, due today, scheduled today, the next
-  seven days and what you already finished.
+  seven days and what you already finished. It opens with a **morning
+  briefing**:
+  - **Your day:** what is on now, or *Free until 12:15 (3 h 30 min), then
+    Lecture · Exactum B123*. Subscribed calendars count. It also shows how
+    many events are left, tasks for today and overdue ones, and Finnish
+    holidays (today's, or the next within a week). Once today's events are
+    over, it shows how tomorrow starts.
+  - **Weather** for a town you pick (the first time, right on the card;
+    later in *Settings → Weather*):
+    - now, feels-like, wind (m/s), today's range and chance of rain;
+    - the next 18 hours in three-hour steps, and tomorrow;
+    - sunrise, sunset and day length, with the change since yesterday;
+    - up to two practical hints: *Rain likely 15–18*, *Freezing rain:
+      slippery roads and pavements*, *Feels like −18°: dress warmly*, wind,
+      heat, or *No rain expected in the next 12 hours*.
+
+    The data comes from [Open-Meteo](https://open-meteo.com) (free, no
+    account). Only the town's coordinates, rounded to about a kilometre,
+    are sent, at most every half hour while the Today page is open. The
+    last forecast is kept in `data/weather.json` and shown, marked as old,
+    when you are offline. *Not now* on the card, or *Turn off* in Settings,
+    hides the weather.
 - **Projects** show progress, the next step and the deadline; projects
   without a next step are flagged.
 - **Calendar** (`G C`): day, week, month and agenda views show events, tasks
@@ -222,6 +243,7 @@ Everything lives in one folder (default `data/`, gitignored):
 data/
 ├── secondbrain.db        structure, links, search indexes (SQLite)
 ├── subscriptions/        last copy of each subscribed calendar (.ics)
+├── weather.json          last weather forecast (for offline use)
 └── vault/                one markdown file per item
     ├── Inbox/            captured, not yet filed
     ├── Notes/  Tasks/  Events/  Projects/  People/  Resources/
