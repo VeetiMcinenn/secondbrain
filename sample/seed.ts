@@ -109,6 +109,23 @@ export function seedSampleData(store: Store): { items: number } {
   // ── Notes with links and tags ─────────────────────────────────────
   make({ type: 'note', title: 'How I take notes', tags: ['meta'], body: 'One idea per note, linked liberally. Inspired by the [[Zettelkasten method]].\n\n- Capture fast, file later (inbox)\n- Link new notes to at least one existing note\n- Weekly review keeps it tidy' });
   make({ type: 'note', title: 'Graph algorithms cheat sheet', parentId: dsa.id, tags: ['dsa'], body: '## Shortest paths\n- BFS for unweighted graphs\n- [[Dijkstra\'s algorithm]] for non-negative weights\n- Bellman–Ford handles negative edges\n\nPractised these with [[Matti Meikäläinen]].' });
+  make({
+    type: 'note',
+    title: 'Lecture 9: amortised analysis',
+    parentId: dsa.id,
+    tags: ['dsa', 'lecture'],
+    body:
+      'Amortised analysis looks at the average cost of an operation over a whole sequence, not the worst single step.\n\n' +
+      '## Dynamic arrays\nAppending is usually O(1), but a full array doubles its capacity and copies every element. ' +
+      'The copies are rare: after a resize to capacity 2n, the next n appends are cheap, so the total work for n appends is O(n) ' +
+      'and each append costs O(1) amortised.\n\n' +
+      '## Three ways to show it\n- Aggregate method: add up the cost of the whole sequence and divide.\n' +
+      '- Accounting method: overcharge cheap operations and save the credit for the expensive ones.\n' +
+      '- Potential method: define a potential function and show that it never goes negative.\n\n' +
+      'The same idea explains why union–find with path compression is so fast in practice, and it comes back in the ' +
+      '[[Graph algorithms cheat sheet]] for Dijkstra with a binary heap. Open question for the exercise session: ' +
+      'is the potential method always the easiest of the three? Ask [[Matti Meikäläinen]] before the exam.',
+  });
   make({ type: 'note', title: 'Nielsenin heuristiikat', parentId: ui.id, tags: ['käytettävyys'], body: '1. Järjestelmän tilan näkyvyys\n2. Vastaavuus järjestelmän ja todellisen maailman välillä\n3. Käyttäjän kontrolli ja vapaus\n4. Yhdenmukaisuus ja standardit\n5. Virheiden ehkäisy\n\nKysy [[Liisa Virtanen]] harjoitustyön arvioinnista.' });
   make({ type: 'note', title: 'Meeting with Matti', tags: ['meeting'], body: `Talked about [[Summer internship applications]] and splitting the DSA exam prep.\n\nAction: share the [[Graph algorithms cheat sheet]].` });
   make({ type: 'note', title: 'Ideas for this app', tags: ['ideas'], body: '- Flashcards from notes?\n- Show exam countdown on the Today page\n- Link lecture notes to the lecture event automatically' });
