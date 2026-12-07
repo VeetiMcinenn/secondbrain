@@ -21,6 +21,7 @@ import {
   splitCapture,
   titleKey,
 } from '../core/text.ts';
+import { icsToItems, itemsToIcs } from '../core/ical.ts';
 import { ftsQuery, hasText, makeFilter, parseSearchQuery, titleBoost, trigramQuery, type SearchContext, type SearchQuery } from '../core/search.ts';
 import { DEFAULT_TZ, isDate, nowIso, nowLocal, today } from '../core/time.ts';
 import { LINK_TYPE_RE, type Item, type ItemInput, type ItemPatch, type Link } from '../core/types.ts';
@@ -1003,9 +1004,14 @@ export class Store extends EventEmitter {
 
   private importNew(rel: string, parsed: ParsedFile, hash: string): void {
     const imported = { rel, hash };
-    const base = rel.split('/').at(-1)!.replace(/\.md$/i, '');
     const title = titleFromFile(rel, parsed.title);
     const folderType = typeFromPath(rel) ?? 'note';
+    this.createFromFile(rel, parsed, title, folderType, { imported });
+  }
+
+  /** Create an item from a parsed markdown file (journals for taken dates become notes). */
+  private createFromFile(rel: string, parsed: ParsedFile, title: string, folderType: ItemInput['type'] & string, options: WriteOptions): Item {
+    const base = rel.split('/').at(-1)!.replace(/\.(md|markdown)$/i, '');
     let input: ItemInput = parsed.error
       ? { type: folderType, title, body: parsed.body, inbox: isInboxPath(rel) }
       : {
@@ -1022,11 +1028,60 @@ export class Store extends EventEmitter {
       else input = { ...input, start: date };
     }
     try {
-      this.applyCreate(input, { imported, links: parsed.error ? undefined : parsed.links });
+      return this.applyCreate(input, { ...options, links: parsed.error ? undefined : parsed.links });
     } catch (err) {
       if (!(err instanceof ValidationError)) throw err;
-      this.applyCreate({ type: folderType === 'journal' ? 'note' : folderType, title, body: parsed.body }, { imported });
+      return this.applyCreate({ type: folderType === 'journal' ? 'note' : folderType, title, body: parsed.body }, options);
     }
+  }
+
+  /**
+   * Import a markdown file from elsewhere (e.g. another Obsidian vault). The
+   * frontmatter title wins over the file name; fields this app knows are
+   * kept, everything else stays in props. The new file lands in the vault.
+   */
+  importMarkdownFile(fileName: string, content: string): Item {
+    const parsed = parseMarkdown(content);
+    const name = nfc(fileName.split(/[\\/]/).at(-1) ?? fileName);
+    const title = (parsed.title ?? name.replace(/\.(md|markdown)$/i, '')).trim() || 'Untitled';
+    const type = parsed.fields.type ?? 'note';
+    return this.mutate(() => this.createFromFile(name, { ...parsed, fields: { ...parsed.fields, inbox: false } }, title, type, {}));
+  }
+
+  /**
+   * Import events and tasks from iCalendar text. Items keep the calendar's UID
+   * (props.icalUid), so importing the same file again updates them instead of
+   * making copies.
+   */
+  importIcs(text: string): { created: number; updated: number; skipped: number; warnings: string[] } {
+    const { items, skipped, warnings } = icsToItems(text, this.tz);
+    const byUid = new Map<string, Item>();
+    for (const item of this.all()) if (typeof item.props.icalUid === 'string') byUid.set(item.props.icalUid, item);
+    let created = 0;
+    let updated = 0;
+    for (const input of items) {
+      const uid = typeof input.props?.icalUid === 'string' ? input.props.icalUid : null;
+      const existing = uid ? byUid.get(uid) : undefined;
+      try {
+        if (existing && existing.type === input.type) {
+          const { type: _type, props, ...fields } = input;
+          this.update(existing.id, { ...fields, props: { ...existing.props, ...props } });
+          updated++;
+        } else {
+          const item = this.create(input);
+          if (uid) byUid.set(uid, item);
+          created++;
+        }
+      } catch (err) {
+        warnings.push(`${input.title ?? '?'}: ${(err as Error).message}`);
+      }
+    }
+    return { created, updated, skipped, warnings };
+  }
+
+  /** Events and dated tasks as an iCalendar file. */
+  exportIcs(): string {
+    return itemsToIcs(this.all(), this.tz);
   }
 
   /** Watch the vault and import edits made by other programs while the app runs. */
