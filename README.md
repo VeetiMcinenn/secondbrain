@@ -8,9 +8,10 @@ model, linked with `[[wiki links]]` and viewable in different ways.
 Your data stays on your machine as a SQLite database plus one readable
 markdown file per item. No cloud, no account, works offline.
 
-> **Status:** milestones 1–4 of 8 are done: storage; capture, notes and
+> **Status:** milestones 1–5 of 8 are done: storage; capture, notes and
 > linking; tasks, projects and daily planning; the calendar with repeating
-> events, time blocking and reminders. See [Roadmap](#roadmap).
+> events, time blocking and reminders; full-text search and the command
+> palette. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -42,6 +43,8 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | Key | Action |
 | --- | --- |
 | `C` (or `Ctrl+Shift+Space` while typing) | Quick capture to the inbox |
+| `Ctrl+K` (also while typing) | Command palette: go to any item, view, tag or date; run actions |
+| `/` | Search everything |
 | `N` | New note |
 | `G` then `T` / `I` / `K` / `C` / `N` / `P` / `S` | Go to Today / Inbox / tasKs / Calendar / Notes / Projects / Settings |
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
@@ -90,6 +93,34 @@ Everything is reachable with one key or one click. Press `?` for the list.
   …) to events and tasks. They show as a notification while Second Brain
   is open in a tab or installed as an app; allow desktop notifications in
   Settings.
+- **Command palette** (`Ctrl+K`): type a few letters of anything to jump
+  there: items (recently opened first), views, `#tags`, or a date (`pe`,
+  `15.12.`, `huomenna 14`) to open the calendar on that day. Start with `>`
+  to list only actions: new note/task/event/…, capture, switch theme or
+  language, and on an item page *mark done*, *copy link*, *everything linked
+  with this* and *move to trash*. The last row always searches everything
+  for what you typed. Commands answer to Finnish and English names.
+- **Search** (`/`): full-text search over titles, text and tags, ranked with
+  title matches first and the matching words highlighted in context. Every
+  word must match a whole word or the start of one (`kurssi` finds
+  *kurssilla*); words of three letters or more are also found inside
+  compound words (`koe` finds *Kurssikoe*), listed after the whole-word
+  matches. ä, ö and å are their own letters (`aiti` does not find *äiti*).
+  Narrow down with the buttons or by typing filters, in English or Finnish:
+
+  | Filter | Finds |
+  | --- | --- |
+  | `"shortest path"`, `-draft` | exact phrase; leave out a word |
+  | `type:task` / `tyyppi:tehtävä` | one or more types |
+  | `#dsa`, `-#old` | with or without a tag |
+  | `is:open`, `overdue`, `done`, `inbox`, `recurring` / `on:avoin`, `myöhässä`, … | state |
+  | `date:week` / `pvm:viikko`, `date:2026-12`, `date:1.12..15.12.`, `date:<pe` | due or start date in a range |
+  | `created:…` / `luotu:…`, `updated:…` / `muokattu:…` | when it was created or last changed |
+  | `[[Matti]]`, `link:Matti` / `linkki:` | linked to or from that item |
+  | `in:"Thesis"` / `kuuluu:` | inside a project or course (at any depth) |
+
+  The query is kept in the address bar (`#/search?q=…`), so a search can be
+  bookmarked and *Back* returns to it.
 - **Settings**: language (Finnish / English / follow the browser) and theme
   (light / dark / system). Dates are always day.month.year with a 24-hour
   clock, weeks start on Monday and show ISO week numbers.
@@ -100,7 +131,7 @@ Everything lives in one folder (default `data/`, gitignored):
 
 ```
 data/
-├── secondbrain.db        structure, links, search index (SQLite)
+├── secondbrain.db        structure, links, search indexes (SQLite)
 └── vault/                one markdown file per item
     ├── Inbox/            captured, not yet filed
     ├── Notes/  Tasks/  Events/  Projects/  People/  Resources/
@@ -199,19 +230,20 @@ src/
 │   ├── types.ts    the Item and Link model
 │   ├── items.ts    validation and normalisation
 │   ├── text.ts     [[links]], #tags, Finnish sorting, file names
+│   ├── search.ts   the search query language and filters
 │   └── time.ts     dates, ISO weeks, Europe/Helsinki and DST
 ├── storage/    persistence
 │   ├── migrations/ numbered .sql files (schema version = PRAGMA user_version)
 │   ├── db.ts       opening SQLite, running migrations
-│   ├── store.ts    the Store: CRUD, links, sync with the vault
+│   ├── store.ts    the Store: CRUD, links, search, sync with the vault
 │   ├── markdown.ts item ⇄ markdown file
 │   └── vault.ts    file layout and atomic writes
 ├── server/     HTTP API (app.ts) and entry point (main.ts)
 └── web/        the interface (React)
     ├── app/        client store (optimistic sync), router, i18n, shortcuts
-    ├── lib/        pure helpers: Finnish date formats, markdown, fuzzy search
-    ├── components/ item page, editor, pickers, sidebar…
-    └── views/      Today, Inbox, Notes, Settings, Trash…
+    ├── lib/        pure helpers: date formats, markdown, fuzzy matching, palette ranking
+    ├── components/ item page, editor, pickers, command palette, sidebar…
+    └── views/      Today, Inbox, Notes, Tasks, Calendar, Search, Settings…
 sample/         fictional demo data
 scripts/        start, demo, dev, build, backup, reindex, privacy check
 test/           unit and integration tests
@@ -234,6 +266,13 @@ Links work in both directions: every item knows its backlinks. A link to a
 title that does not exist yet is kept as a *ghost link* and connects
 automatically when an item with that title is created. Renaming an item
 rewrites `[[links]]` to it in other notes.
+
+**Search.** Two SQLite FTS5 indexes are kept up to date with every change: a
+word index (`unicode61`, prefix queries, BM25 ranking with title matches
+weighted 10× over body text) and a trigram index for matches inside words.
+Filters that need the link graph or dates (`[[…]]`, `in:`, `is:overdue`,
+`date:`) are applied in TypeScript after the text match. Both indexes are
+rebuilt by `npm run reindex`.
 
 **Security.** The server binds to 127.0.0.1, rejects requests whose `Host` is
 not this machine (DNS rebinding) and refuses cross-origin or non-JSON writes,
@@ -265,7 +304,12 @@ Try the dev server against the demo data with
 - **A new view:** add a component in `src/web/views/`, register its route in
   `routes` (`src/web/App.tsx`), its sidebar entry in `NAV`
   (`src/web/components/Sidebar.tsx`) and its strings in both languages in
-  `src/web/app/i18n.ts`.
+  `src/web/app/i18n.ts`. Registration happens in `src/web/features.tsx`.
+  Views in `NAV` appear in the command palette automatically.
+- **A new palette action:** push a provider to `commandProviders`
+  (`src/web/components/CommandPalette.tsx`); it gets the current route.
+- **A new search filter:** add the key (both languages) to `KEYS` and its
+  test to `makeFilter` in `src/core/search.ts`.
 
 Work happens on one branch per milestone with a pull request; `main` always
 runs.
@@ -278,7 +322,7 @@ runs.
 | 2 | Capture, notes and linking (web app) | ✅ done |
 | 3 | Tasks, projects, daily planning | ✅ done |
 | 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | ✅ done |
-| 5 | Search and command palette | next |
-| 6 | Daily note and weekly review | |
+| 5 | Search and command palette | ✅ done |
+| 6 | Daily note and weekly review | next |
 | 7 | Study periods and courses | |
 | 8 | Optional: AI assistant, iCal/markdown import-export, calendar sync | |

@@ -145,6 +145,16 @@ export function createApp({ store, port, staticDir, version = 'dev' }: AppOption
 
   app.get('/api/tags', (c) => c.json(store.tagCounts()));
 
+  app.get('/api/search', (c) => {
+    const limit = Math.max(1, Math.min(200, Number(c.req.query('limit')) || 50));
+    const result = store.search(c.req.query('q') ?? '', { limit });
+    return c.json({
+      total: result.total,
+      warnings: result.query.warnings,
+      hits: result.hits.map((h) => ({ id: h.item.id, score: h.score, snippet: h.snippet, inside: h.inside })),
+    });
+  });
+
   app.get('/api/settings', (c) => c.json(store.settings()));
 
   app.patch('/api/settings', async (c) => c.json(store.updateSettings(await json(c))));

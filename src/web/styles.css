@@ -1901,3 +1901,208 @@ label.check {
     width: 70px;
   }
 }
+
+/* ── Search and the command palette (milestone 5) ─────────────────── */
+
+.capture-button + .palette-button {
+  margin-top: -2px;
+}
+.palette-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.palette-button span {
+  flex: 1;
+  text-align: left;
+}
+.palette-button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.palette-button kbd,
+.capture-button kbd {
+  white-space: nowrap;
+}
+
+mark {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 4px 8px 4px 12px;
+  color: var(--muted);
+}
+.search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.search-box input {
+  flex: 1;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none;
+  font-size: 17px;
+  padding: 8px 0 !important;
+  color: var(--text);
+  min-width: 0;
+}
+.search-box input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.filter-row .segmented + .segmented {
+  margin-left: 4px;
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.filter-chip:hover {
+  color: var(--text);
+}
+.filter-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--link);
+}
+.filter-select {
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  margin-left: 4px;
+}
+
+.search-status {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 10px 2px 4px;
+}
+.search-warning {
+  color: var(--warn);
+}
+.search-results .row {
+  align-items: flex-start;
+  cursor: pointer;
+}
+.search-results .row-icon {
+  margin-top: 3px;
+}
+.search-results .row-title.done {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.search-results .row-meta {
+  flex-wrap: wrap;
+}
+.search-snippet {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.search-divider {
+  list-style: none;
+  color: var(--faint);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 14px 8px 4px;
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+}
+
+.search-divider:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 6px;
+}
+
+.search-help {
+  margin-top: 24px;
+  color: var(--text);
+  font-size: 14px;
+}
+.search-help summary {
+  cursor: pointer;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.search-help p {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--link);
+  text-align: left;
+}
+.link-button:hover code {
+  text-decoration: underline;
+}
+
+.palette .picker-list li .picker-label.done {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.palette .picker-list li.search,
+.palette .picker-list li.date {
+  color: var(--link);
+}
+.palette .picker-list li kbd {
+  margin-left: auto;
+  font-size: 11px;
+}
+.palette-hint {
+  color: var(--faint);
+  font-size: 12px;
+  margin: 8px 4px 0;
+}

@@ -10,6 +10,7 @@ import { CalendarView, TodayAgenda } from './views/CalendarView.tsx';
 import { useI18n } from './app/i18n.ts';
 import type { Item } from '../core/types.ts';
 import { DayPlanner } from './views/DayPlanner.tsx';
+import { SearchView } from './views/SearchView.tsx';
 import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
 import { todaySections } from './views/TodayView.tsx';
@@ -44,3 +45,7 @@ gotoKeys.c = '/calendar';
 typeFieldEditors.event = EventFields;
 todaySections.unshift({ key: 'agenda', render: () => <TodayAgenda /> });
 startReminders();
+
+// ── Milestone 5: search and the command palette ──────────────────────
+NAV.push({ path: '/search', icon: 'search', label: 'nav.search', keys: '/' });
+routes.search = (route) => <SearchView route={route} />;

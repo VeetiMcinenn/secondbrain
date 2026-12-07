@@ -20,7 +20,7 @@ export const NAV: NavEntry[] = [
   { path: '/notes', icon: 'note', label: 'nav.notes', keys: 'G N' },
 ];
 
-export function Sidebar({ onCapture }: { onCapture: () => void }) {
+export function Sidebar({ onCapture, onPalette }: { onCapture: () => void; onPalette: () => void }) {
   const s = useStore();
   const route = useRoute();
   const { t } = useI18n();
@@ -43,6 +43,11 @@ export function Sidebar({ onCapture }: { onCapture: () => void }) {
           <Icon name="zap" size={15} />
           <span>{t('nav.capture')}</span>
           <kbd>C</kbd>
+        </button>
+        <button className="palette-button" onClick={onPalette} title="Ctrl+K">
+          <Icon name="search" size={15} />
+          <span>{t('palette.open')}</span>
+          <kbd>Ctrl K</kbd>
         </button>
         <ul className="nav">
           {NAV.map((entry) => (

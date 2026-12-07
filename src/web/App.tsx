@@ -6,9 +6,11 @@ import { isPlainKey, isTypingTarget, useKeydown } from './app/keys.ts';
 import { itemPath, navigate, useRoute, type Route } from './app/router.ts';
 import { store, useStore } from './app/store.ts';
 import { CaptureDialog } from './components/CaptureDialog.tsx';
+import { CommandPalette } from './components/CommandPalette.tsx';
 import { ItemView } from './components/ItemView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Toasts } from './components/ui.tsx';
+import { rememberVisit } from './lib/recent.ts';
 import { InboxView } from './views/InboxView.tsx';
 import { CapturePage, SettingsView, ShortcutHelp, TrashView } from './views/misc.tsx';
 import { NotesView, TagView } from './views/NotesView.tsx';
@@ -53,6 +55,7 @@ export function App() {
   const { t } = useI18n();
   const [capture, setCapture] = useState(false);
   const [help, setHelp] = useState(false);
+  const [palette, setPalette] = useState(false);
   const goto = useRef(false);
   useTheme(s.settings.theme);
 
@@ -65,13 +68,23 @@ export function App() {
     navigate(itemPath(item.id), true);
   }, [route, s.ready]);
 
+  useEffect(() => {
+    if (route.parts[0] === 'item' && route.parts[1]) rememberVisit(route.parts[1]);
+  }, [route]);
+
   useKeydown((e) => {
     if (e.key === ' ' && e.ctrlKey && e.shiftKey) {
       e.preventDefault();
       setCapture(true);
       return;
     }
-    if (capture || help || !isPlainKey(e) || isTypingTarget(document.activeElement)) return;
+    // Ctrl+K (Cmd+K) works everywhere, also while typing.
+    if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      setPalette((open) => !open);
+      return;
+    }
+    if (capture || help || palette || !isPlainKey(e) || isTypingTarget(document.activeElement)) return;
     if (goto.current) {
       goto.current = false;
       const to = gotoKeys[e.key];
@@ -94,6 +107,9 @@ export function App() {
     } else if (e.key === '?') {
       e.preventDefault();
       setHelp(true);
+    } else if (e.key === '/' && route.parts[0] !== 'search') {
+      e.preventDefault();
+      navigate('/search');
     }
   });
 
@@ -108,7 +124,7 @@ export function App() {
 
   return (
     <div className="app">
-      <Sidebar onCapture={() => setCapture(true)} />
+      <Sidebar onCapture={() => setCapture(true)} onPalette={() => setPalette(true)} />
       <main className="main" id="main">
         {s.offline && (
           <div className="offline-banner" role="alert">
@@ -119,6 +135,12 @@ export function App() {
       </main>
       {capture && <CaptureDialog onClose={() => setCapture(false)} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
+      {palette && (
+        <CommandPalette
+          ctx={{ route, openCapture: () => setCapture(true), openHelp: () => setHelp(true) }}
+          onClose={() => setPalette(false)}
+        />
+      )}
       <Toasts />
     </div>
   );
