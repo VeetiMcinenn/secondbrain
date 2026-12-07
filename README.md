@@ -8,8 +8,8 @@ model, linked with `[[wiki links]]` and viewable in different ways.
 Your data stays on your machine as a SQLite database plus one readable
 markdown file per item. No cloud, no account, works offline.
 
-> **Status:** milestones 1–2 of 8 are done: storage, and the web app with
-> capture, notes and linking. See [Roadmap](#roadmap).
+> **Status:** milestones 1–3 of 8 are done: storage; capture, notes and
+> linking; tasks, projects and daily planning. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -42,8 +42,9 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | --- | --- |
 | `C` (or `Ctrl+Shift+Space` while typing) | Quick capture to the inbox |
 | `N` | New note |
-| `G` then `T` / `I` / `N` / `S` | Go to Today / Inbox / Notes / Settings |
+| `G` then `T` / `I` / `K` / `N` / `P` / `S` | Go to Today / Inbox / tasKs / Notes / Projects / Settings |
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
+| `X`, `D`, `1`–`3`, `M` | On a task: done, due date, priority, move to a project |
 | `E`, `Esc` | Edit the open item, stop editing |
 | `[[` | Link another item while writing |
 
@@ -61,6 +62,16 @@ Everything is reachable with one key or one click. Press `?` for the list.
   course or parent task, and have manual links of any type (`related`,
   `supports`, …).
 - **Checklists**: `- [ ] item` in a note renders as a checkbox you can tick.
+- **Tasks** have a status (to do, doing, waiting, done, cancelled), a
+  priority (P1–P3), a due date or due time, an optional reserved time slot,
+  subtasks and a project or course they belong to. Add them anywhere with
+  quick-add syntax: `Submit essay @pe 14 #school !1` (due Friday 14:00,
+  tagged, priority 1). Dates can be typed in Finnish or English: `tänään`,
+  `huomenna`, `pe`, `ensi ma`, `15.12.`, `+3`, `+2vk`, `fri 14.30`.
+- **Today** is the daily plan: overdue, due today, scheduled today, the next
+  seven days and what you already finished.
+- **Projects** show progress, the next step and the deadline; projects
+  without a next step are flagged.
 - **Settings**: language (Finnish / English / follow the browser) and theme
   (light / dark / system). Dates are always day.month.year with a 24-hour
   clock, weeks start on Monday and show ISO week numbers.
@@ -247,8 +258,8 @@ runs.
 | --- | --- | --- |
 | 1 | Data model and storage | ✅ done |
 | 2 | Capture, notes and linking (web app) | ✅ done |
-| 3 | Tasks, projects, daily planning | next |
-| 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | |
+| 3 | Tasks, projects, daily planning | ✅ done |
+| 4 | Calendar: day/week/month/agenda, recurrence, time blocking, reminders | next |
 | 5 | Search and command palette | |
 | 6 | Daily note and weekly review | |
 | 7 | Study periods and courses | |
