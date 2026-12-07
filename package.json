@@ -17,7 +17,8 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p src/web/tsconfig.json",
     "check": "npm run typecheck && npm test && node scripts/check-privacy.ts && npm run build",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.ts",
-    "reindex": "node --disable-warning=ExperimentalWarning scripts/reindex.ts"
+    "reindex": "node --disable-warning=ExperimentalWarning scripts/reindex.ts",
+    "hue:pair": "node --disable-warning=ExperimentalWarning scripts/hue-pair.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

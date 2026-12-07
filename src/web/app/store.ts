@@ -23,6 +23,13 @@ export interface AiStatusInfo {
   problem?: string;
 }
 
+/** Philips Hue's status (from the server; never the key). */
+export interface HueStatusInfo {
+  enabled: boolean;
+  bridge?: string;
+  problem?: string;
+}
+
 interface Bootstrap {
   items: Item[];
   links: Link[];
@@ -31,6 +38,7 @@ interface Bootstrap {
   today: string;
   version: string;
   ai?: AiStatusInfo;
+  hue?: HueStatusInfo;
 }
 
 interface Saved {
@@ -66,6 +74,7 @@ export class ClientStore {
   tz = 'Europe/Helsinki';
   serverVersion = '';
   ai: AiStatusInfo = { enabled: false };
+  hue: HueStatusInfo = { enabled: false };
   version = 0;
 
   private listeners = new Set<() => void>();
@@ -99,6 +108,7 @@ export class ClientStore {
       this.tz = boot.tz;
       this.serverVersion = boot.version;
       this.ai = boot.ai ?? { enabled: false };
+      this.hue = boot.hue ?? { enabled: false };
       this.ready = true;
       this.offline = false;
     } catch {

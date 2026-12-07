@@ -202,8 +202,8 @@ Everything is reachable with one key or one click. Press `?` for the list.
   (light / dark / system) and after how many days the weekly review calls
   an undated task stale. Dates are always day.month.year with a 24-hour
   clock, weeks start on Monday and show ISO week numbers. Settings also
-  holds the AI assistant's status, calendar subscriptions and import/export
-  (below).
+  holds the AI assistant's and Philips Hue's status, calendar subscriptions
+  and import/export (below).
 
 ### The AI assistant (optional)
 
@@ -234,6 +234,42 @@ The API key is read from `.env` and never stored, logged or sent to the
 browser. With a local model (e.g. [Ollama](https://ollama.com)), nothing
 leaves your computer at all. Try it on the demo first: `npm run demo` reads
 the same `.env`.
+
+### Philips Hue lights (optional)
+
+Control your Hue lights from the app: **Lights** in the sidebar (`G L`).
+
+- Every **room** has an on/off switch, a brightness slider and its
+  **scenes**; **zones** follow below the rooms, and lights that are in no room
+  under *Other lights*.
+- Every **light** has its own switch and brightness. Click its colour dot
+  for the white tone (warm to cool) and, for colour lights, eight colours
+  or any colour you pick.
+- **All on** / **All off** at the top, and in `Ctrl+K`: *Turn all lights
+  off*, *Lights on: Olohuone*, *Scene: Rentoutuminen (Olohuone)* and so on.
+- The page re-reads the bridge every 5 seconds while it is open, so changes
+  made with switches or the Hue app show up too. A light without power shows
+  as *not reachable*.
+
+**Set up** (once): in the app folder, run
+
+```sh
+npm run hue:pair
+```
+
+and press the round button on the Hue Bridge when asked. The script finds
+the bridge (or give its address: `npm run hue:pair -- 192.168.1.20`), saves
+the address and a new key in `.env`, and checks the key by reading your
+lights. If you already use the [OpenHue CLI](https://www.openhue.io/cli),
+`npm run hue:pair -- --from-openhue` reuses its pairing instead, with no
+button needed. Restart the app afterwards.
+
+**Privacy:** the app talks to the bridge only on your home network (Hue's
+local API; the bridge's self-signed certificate is not checked, but traffic
+stays encrypted). Nothing about your lights goes to the internet; the only
+outside call is the optional bridge lookup at `discovery.meethue.com` during
+pairing. The key stays in `.env` and is never logged or sent to the
+browser.
 
 ## Your data
 
@@ -372,6 +408,8 @@ Copy `.env.example` to `.env` (gitignored) and adjust:
 | `SECONDBRAIN_AI_MODEL` | | Model name, e.g. one from your provider's model list, or `llama3.2` for Ollama |
 | `SECONDBRAIN_AI_API_KEY` | | Your key (or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`). Not needed for a local server |
 | `SECONDBRAIN_AI_BASE_URL` | the provider's API | e.g. `http://localhost:11434/v1` for Ollama |
+| `SECONDBRAIN_HUE_BRIDGE` | *(empty: off)* | Hue Bridge address on your network, e.g. `192.168.1.20`. Set by `npm run hue:pair` |
+| `SECONDBRAIN_HUE_KEY` | | The bridge's application key. Set by `npm run hue:pair`; never shown |
 
 The key belongs only in `.env`, which is gitignored; the pre-commit hook
 also refuses anything that looks like an API key.
@@ -509,5 +547,10 @@ runs.
   desktop app (see Quick start).
 - Assistant chat history, embeddings and automatic tagging. Each question
   stands alone and retrieval uses the built-in full-text index.
+- Hue extras: creating or editing scenes, effects and animations,
+  schedules, sensors and live updates (the Lights page polls instead). Make
+  scenes in the Hue app; they show up here.
+- Control from outside home. The app talks to the bridge only on the local
+  network, not through Philips' cloud.
 - Multiple users, sharing and cloud sync. It is a single-person, local app;
   sync the data folder yourself if you want it on two machines.

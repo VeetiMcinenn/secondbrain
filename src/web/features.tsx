@@ -24,6 +24,8 @@ import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
 import { todaySections, todayTop } from './views/TodayView.tsx';
 import { MorningBriefing } from './components/briefing.tsx';
+import { hueCommands } from './components/hue.tsx';
+import { LightsView } from './views/LightsView.tsx';
 
 function Subtasks({ item }: { item: Item }) {
   const { t } = useI18n();
@@ -144,3 +146,9 @@ commandProviders.push((_ctx, { t }, other) =>
 
 // ── The morning briefing: the day at a glance and the weather ────────
 todayTop.push({ key: 'briefing', render: () => <MorningBriefing /> });
+
+// ── Philips Hue: control the lights ──────────────────────────────────
+NAV.push({ path: '/lights', icon: 'bulb', label: 'nav.lights', keys: 'G L', visible: () => store.hue.enabled });
+routes.lights = () => <LightsView />;
+gotoKeys.l = '/lights';
+commandProviders.push((_ctx, i18n, other) => hueCommands(i18n, other));

@@ -11,6 +11,8 @@ import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../s
 import { displayUrl, type Subscriptions } from './subscriptions.ts';
 import { AiError, type Assistant } from './ai.ts';
 import { placeFromSettings, type WeatherService } from './weather.ts';
+import { HueError, type HueService } from './hue.ts';
+import { HueCommandError } from '../core/hue.ts';
 
 export interface AppOptions {
   store: Store;
@@ -24,9 +26,11 @@ export interface AppOptions {
   assistant?: Assistant;
   /** Weather for the Today page. */
   weather?: WeatherService;
+  /** Philips Hue lights (optional). */
+  hue?: HueService;
 }
 
-export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather }: AppOptions): Hono {
+export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue }: AppOptions): Hono {
   const app = new Hono();
   /** Settings as the browser sees them: without subscription addresses. */
   const publicSettings = (): Record<string, unknown> => {
@@ -79,6 +83,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
       tz: store.tz,
       today: store.today(),
       ai: assistant?.info() ?? { enabled: false },
+      hue: hue?.info() ?? { enabled: false },
       version,
     }),
   );
@@ -199,6 +204,38 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return c.json({ error: 'expected from and to as YYYY-MM-DD' }, 400);
     return c.json(subscriptions ? subscriptions.occurrences(from, to) : []);
   });
+
+  // ── Philips Hue (optional) ──────────────────────────────────────────
+  const hueRoute = async (c: Context, run: (h: HueService) => Promise<unknown>) => {
+    if (!hue || !hue.info().enabled) return c.json({ error: 'Philips Hue is not set up. See Settings → Philips Hue.' }, 503);
+    try {
+      return c.json(await run(hue));
+    } catch (err) {
+      if (err instanceof HueCommandError) return c.json({ error: err.message }, 400);
+      if (err instanceof HueError) return c.json({ error: err.message }, err.status as 400 | 404 | 429 | 502 | 503);
+      throw err;
+    }
+  };
+  app.get('/api/hue', async (c) => {
+    const info = hue?.info() ?? { enabled: false };
+    if (!hue || !info.enabled) return c.json(info);
+    try {
+      return c.json({ ...info, state: await hue.state() });
+    } catch (err) {
+      if (err instanceof HueError) return c.json({ ...info, error: err.message });
+      throw err;
+    }
+  });
+  app.put('/api/hue/lights/:id', (c) => hueRoute(c, async (h) => h.setLight(c.req.param('id'), await json(c))));
+  app.put('/api/hue/groups/:id', (c) => hueRoute(c, async (h) => h.setGroup(c.req.param('id'), await json(c))));
+  app.post('/api/hue/scenes/:id', (c) => hueRoute(c, (h) => h.recallScene(c.req.param('id'))));
+  app.post('/api/hue/all', (c) =>
+    hueRoute(c, async (h) => {
+      const { on } = await json(c);
+      if (typeof on !== 'boolean') throw new HueCommandError('on must be true or false');
+      return h.setAll(on);
+    }),
+  );
 
   // ── Weather for the Today page ──────────────────────────────────────
   app.get('/api/weather', async (c) => {
