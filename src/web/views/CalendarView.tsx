@@ -44,7 +44,7 @@ const LAST_VIEW = 'sb.calendar.view';
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 0];
 
 /** Colours that items (or their course/project) can pick with props.color. */
-const PALETTE: Record<string, string> = {
+export const PALETTE: Record<string, string> = {
   blue: '#3b82f6',
   violet: '#8b5cf6',
   green: '#10b981',

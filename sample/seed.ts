@@ -64,14 +64,20 @@ export function seedSampleData(store: Store): { items: number } {
     props: { code: 'MAT-202', credits: 5, color: 'green' },
   });
 
-  const weekly = (wd: string): string => `FREQ=WEEKLY;BYDAY=${wd};UNTIL=${periodEnd.replaceAll('-', '')}`;
-  make({ type: 'event', title: 'DSA lecture', start: `${onOrAfter(firstMonday, 1)}T10:15`, end: `${onOrAfter(firstMonday, 1)}T12:00`, rrule: weekly('MO'), parentId: dsa.id, props: { location: 'Lecture hall A1' } });
-  make({ type: 'event', title: 'DSA exercise session', start: `${onOrAfter(firstMonday, 4)}T14:15`, end: `${onOrAfter(firstMonday, 4)}T16:00`, rrule: weekly('TH'), parentId: dsa.id });
-  make({ type: 'event', title: 'Käyttöliittymät-luento', start: `${onOrAfter(firstMonday, 3)}T12:15`, end: `${onOrAfter(firstMonday, 3)}T14:00`, rrule: weekly('WE'), parentId: ui.id, props: { location: 'Sali 2' } });
-  make({ type: 'event', title: 'Linear Algebra lecture', start: `${onOrAfter(firstMonday, 2)}T09:15`, end: `${onOrAfter(firstMonday, 2)}T11:00`, rrule: weekly('TU'), parentId: linalg.id });
+  const previous = periods[periods.indexOf(current) - 1];
+  if (previous) {
+    make({ type: 'course', title: 'Johdatus tietokantoihin', parentId: previous.id, status: 'done', props: { code: 'CS-150', credits: 5, grade: '4', color: 'teal' } });
+    make({ type: 'course', title: 'Academic English', parentId: previous.id, status: 'done', props: { code: 'LAN-110', credits: 2, grade: 'pass', color: 'pink' } });
+  }
 
-  make({ type: 'event', title: 'DSA exam', start: `${examDay(2)}T09:00`, end: `${examDay(2)}T12:00`, parentId: dsa.id, reminders: [1440], props: { location: 'Exam hall' } });
-  make({ type: 'event', title: 'Linear Algebra II exam', start: `${examDay(4)}T13:00`, end: `${examDay(4)}T16:00`, parentId: linalg.id, reminders: [1440] });
+  const weekly = (wd: string): string => `FREQ=WEEKLY;BYDAY=${wd};UNTIL=${periodEnd.replaceAll('-', '')}`;
+  make({ type: 'event', title: 'DSA lecture', start: `${onOrAfter(firstMonday, 1)}T10:15`, end: `${onOrAfter(firstMonday, 1)}T12:00`, rrule: weekly('MO'), parentId: dsa.id, props: { location: 'Lecture hall A1', kind: 'lecture' } });
+  make({ type: 'event', title: 'DSA exercise session', start: `${onOrAfter(firstMonday, 4)}T14:15`, end: `${onOrAfter(firstMonday, 4)}T16:00`, rrule: weekly('TH'), parentId: dsa.id, props: { kind: 'exercise' } });
+  make({ type: 'event', title: 'Käyttöliittymät-luento', start: `${onOrAfter(firstMonday, 3)}T12:15`, end: `${onOrAfter(firstMonday, 3)}T14:00`, rrule: weekly('WE'), parentId: ui.id, props: { location: 'Sali 2', kind: 'lecture' } });
+  make({ type: 'event', title: 'Linear Algebra lecture', start: `${onOrAfter(firstMonday, 2)}T09:15`, end: `${onOrAfter(firstMonday, 2)}T11:00`, rrule: weekly('TU'), parentId: linalg.id, props: { kind: 'lecture' } });
+
+  make({ type: 'event', title: 'DSA exam', start: `${examDay(2)}T09:00`, end: `${examDay(2)}T12:00`, parentId: dsa.id, reminders: [1440], props: { location: 'Exam hall', kind: 'exam' } });
+  make({ type: 'event', title: 'Linear Algebra II exam', start: `${examDay(4)}T13:00`, end: `${examDay(4)}T16:00`, parentId: linalg.id, reminders: [1440], props: { kind: 'exam' } });
 
   const thisMonday = startOfWeek(today);
   make({ type: 'task', title: 'DSA exercise set 6', parentId: dsa.id, due: `${today}T23:59`, priority: 3, tags: ['exercise'] });

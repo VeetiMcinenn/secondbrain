@@ -14,6 +14,8 @@ import { SearchView } from './views/SearchView.tsx';
 import { DailyNoteCard, JournalDay, JournalRoute, openJournal, ReviewNudge } from './views/DailyNote.tsx';
 import { ReviewView } from './views/ReviewView.tsx';
 import { GraphView } from './views/GraphView.tsx';
+import { StudyView } from './views/StudyView.tsx';
+import { CourseEventKindField, CoursePanel, ExamCountdown, newCourse, newPeriod, PeriodFields, PeriodPanel } from './components/study.tsx';
 import { commandProviders } from './components/CommandPalette.tsx';
 import { store } from './app/store.ts';
 import { navigate } from './app/router.ts';
@@ -48,7 +50,7 @@ todaySections.push({ key: 'planner', render: () => <DayPlanner /> });
 NAV.splice(3, 0, { path: '/calendar', icon: 'calendar', label: 'nav.calendar', keys: 'G C' });
 routes.calendar = (route) => <CalendarView route={route} />;
 gotoKeys.c = '/calendar';
-typeFieldEditors.event = EventFields;
+typeFieldEditors.event = EventFields; // milestone 7 adds the course event kind below
 todaySections.unshift({ key: 'agenda', render: () => <TodayAgenda /> });
 startReminders();
 
@@ -86,3 +88,43 @@ commandProviders.push((ctx, { t }, other) => {
     },
   ];
 });
+
+// ── Milestone 7: study periods and courses ───────────────────────────
+NAV.splice(NAV.findIndex((n) => n.path === '/projects') + 1, 0, { path: '/study', icon: 'cap', label: 'nav.study', keys: 'G U' });
+routes.study = (route) => <StudyView route={route} />;
+gotoKeys.u = '/study';
+typeFieldEditors.period = PeriodFields;
+typeFieldEditors.event = ({ item }) => (
+  <>
+    <EventFields item={item} />
+    <CourseEventKindField item={item} />
+  </>
+);
+itemPanels.course = ({ item }) => (
+  <>
+    <CoursePanel item={item} />
+    <ProjectTasks item={item} />
+  </>
+);
+itemPanels.period = PeriodPanel;
+todaySections.splice(todaySections.findIndex((x) => x.key === 'daily-note'), 0, { key: 'exams', render: () => <ExamCountdown /> });
+commandProviders.push((_ctx, { t, typeName }, other) => [
+  {
+    id: 'new-course',
+    label: t('palette.new', { type: typeName('course').toLowerCase() }),
+    keywords: [other.t('palette.new', { type: other.typeName('course').toLowerCase() })],
+    icon: 'cap',
+    run: () => {
+      const today = store.today();
+      const period = store.list((i) => i.type === 'period' && !!i.start && i.start <= today && today <= (i.end ?? i.start)).at(0);
+      newCourse(period, t);
+    },
+  },
+  {
+    id: 'new-period',
+    label: t('palette.new', { type: typeName('period').toLowerCase() }),
+    keywords: [other.t('palette.new', { type: other.typeName('period').toLowerCase() })],
+    icon: 'layers',
+    run: () => newPeriod(t),
+  },
+]);
