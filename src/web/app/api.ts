@@ -32,6 +32,21 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText, (data as { field?: string }).field ?? null);
+  if (!res.ok) {
+    if (res.status === 401 && (data as { login?: boolean }).login) signInAgain();
+    throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText, (data as { field?: string }).field ?? null);
+  }
   return data as T;
+}
+
+/** The phone's sign-in ran out: reload to show the sign-in page (at most once a minute, so it cannot loop). */
+function signInAgain(): void {
+  try {
+    const last = Number(sessionStorage.getItem('sb-sign-in') ?? 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem('sb-sign-in', String(Date.now()));
+  } catch {
+    return;
+  }
+  location.reload();
 }

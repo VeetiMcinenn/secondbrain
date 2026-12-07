@@ -36,6 +36,15 @@ export interface CommuteStatusInfo {
   problem?: string;
 }
 
+/** Phone access through Tailscale (from the server; never the passcode hash). */
+export interface RemoteStatusInfo {
+  enabled: boolean;
+  url?: string;
+  /** This page came through the phone address. */
+  here?: boolean;
+  problem?: string;
+}
+
 interface Bootstrap {
   items: Item[];
   links: Link[];
@@ -46,6 +55,7 @@ interface Bootstrap {
   ai?: AiStatusInfo;
   hue?: HueStatusInfo;
   commute?: CommuteStatusInfo;
+  remote?: RemoteStatusInfo;
 }
 
 interface Saved {
@@ -83,6 +93,7 @@ export class ClientStore {
   ai: AiStatusInfo = { enabled: false };
   hue: HueStatusInfo = { enabled: false };
   commute: CommuteStatusInfo = { enabled: false };
+  remote: RemoteStatusInfo = { enabled: false };
   version = 0;
 
   private listeners = new Set<() => void>();
@@ -118,6 +129,7 @@ export class ClientStore {
       this.ai = boot.ai ?? { enabled: false };
       this.hue = boot.hue ?? { enabled: false };
       this.commute = boot.commute ?? { enabled: false };
+      this.remote = boot.remote ?? { enabled: false };
       this.ready = true;
       this.offline = false;
     } catch {

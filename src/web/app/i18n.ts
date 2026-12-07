@@ -594,6 +594,13 @@ const en = {
   'commute.atStartTomorrow': "No trips tomorrow: your events are at your starting point, {place}.",
   'commute.startHint': "Do your trips start from home? Set it as the starting point.",
   'commute.fromLine': "From {place}",
+  'remote.title': "Phone access (Tailscale)",
+  'remote.on': "On. Open this address on your phone while Tailscale is on there:",
+  'remote.onHelp': "Every device signs in with the passcode. The laptop has to be awake with Second Brain running. To change the passcode (this signs every device out), run npm run remote:setup; to turn phone access off, npm run remote:setup -- --off.",
+  'remote.off': "Off. To use Second Brain on your phone: install Tailscale on the phone and on this computer, sign in to both with the same account, then run npm run remote:setup here and restart Second Brain.",
+  'remote.here': "You are using Second Brain on this device through Tailscale. It works while the laptop is awake with Second Brain running.",
+  'remote.signOut': "Sign out on this device",
+  'remote.offline': "Cannot reach the laptop. Is it awake, with Second Brain running and Tailscale on?",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1188,6 +1195,13 @@ const fi: Record<MessageKey, string> = {
   'commute.atStartTomorrow': "Ei matkoja huomenna: tapahtumasi ovat lähtöpaikassasi, {place}.",
   'commute.startHint': "Alkavatko matkasi kotoa? Valitse se lähtöpaikaksi.",
   'commute.fromLine': "Lähtöpaikka: {place}",
+  'remote.title': "Puhelinkäyttö (Tailscale)",
+  'remote.on': "Päällä. Avaa tämä osoite puhelimella, kun Tailscale on siinä päällä:",
+  'remote.onHelp': "Jokainen laite kirjautuu pääsykoodilla. Kannettavan pitää olla hereillä ja Second Brainin käynnissä. Pääsykoodin vaihtaa komennolla npm run remote:setup (se kirjaa kaikki laitteet ulos) ja puhelinkäytön poistaa komennolla npm run remote:setup -- --off.",
+  'remote.off': "Pois päältä. Näin saat Second Brainin puhelimeen: asenna Tailscale puhelimeen ja tähän tietokoneeseen, kirjaudu molempiin samalla tilillä, suorita täällä npm run remote:setup ja käynnistä Second Brain uudelleen.",
+  'remote.here': "Käytät Second Brainia tällä laitteella Tailscalen kautta. Se toimii, kun kannettava on hereillä ja Second Brain käynnissä.",
+  'remote.signOut': "Kirjaudu ulos tällä laitteella",
+  'remote.offline': "Kannettavaan ei saada yhteyttä. Onko se hereillä, Second Brain käynnissä ja Tailscale päällä?",
 };
 
 const TYPE_NAMES: Record<Lang, Record<ItemType, [string, string]>> = {
