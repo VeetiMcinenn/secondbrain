@@ -54,6 +54,9 @@ export const typeFieldEditors: Partial<Record<ItemType, (props: { item: Item }) 
 /** Panels shown under the body for specific types (subtasks, project tasks…). */
 export const itemPanels: Partial<Record<ItemType, (props: { item: Item }) => ReactNode>> = {};
 
+/** Panels shown on every item page, above the backlinks (e.g. the assistant). */
+export const itemExtras: ((props: { item: Item }) => ReactNode)[] = [];
+
 export function ItemView({ id }: { id: string }) {
   const s = useStore();
   const { t } = useI18n();
@@ -327,6 +330,10 @@ function ItemPage({ item }: { item: Item }) {
           </ul>
         </section>
       )}
+
+      {itemExtras.map((Extra, i) => (
+        <Extra key={`${i}:${item.id}`} item={item} />
+      ))}
 
       <Backlinks item={item} backlinks={backlinks} />
 

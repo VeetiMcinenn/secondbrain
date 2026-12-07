@@ -13,6 +13,16 @@ import { buildTitleIndex, mentionLinks, type TitleIndex } from '../lib/links.ts'
 import { api, ApiError, CLIENT_ID } from './api.ts';
 import { toast } from './toasts.ts';
 
+/** The AI assistant's status (from the server; never the key). */
+export interface AiStatusInfo {
+  enabled: boolean;
+  provider?: string;
+  model?: string;
+  host?: string;
+  local?: boolean;
+  problem?: string;
+}
+
 interface Bootstrap {
   items: Item[];
   links: Link[];
@@ -20,6 +30,7 @@ interface Bootstrap {
   tz: string;
   today: string;
   version: string;
+  ai?: AiStatusInfo;
 }
 
 interface Saved {
@@ -54,6 +65,7 @@ export class ClientStore {
   settings: Record<string, unknown> = {};
   tz = 'Europe/Helsinki';
   serverVersion = '';
+  ai: AiStatusInfo = { enabled: false };
   version = 0;
 
   private listeners = new Set<() => void>();
@@ -86,6 +98,7 @@ export class ClientStore {
       this.settings = boot.settings;
       this.tz = boot.tz;
       this.serverVersion = boot.version;
+      this.ai = boot.ai ?? { enabled: false };
       this.ready = true;
       this.offline = false;
     } catch {
