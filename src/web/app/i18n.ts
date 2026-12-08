@@ -568,7 +568,7 @@ const en = {
   'commute.noRoute': "No connection found for this trip.",
   'commute.unavailable': "This trip could not be planned right now.",
   'commute.noneTomorrow': "No trips tomorrow: none of tomorrow’s events has a place to go to.",
-  'commute.unplaced': "Not found in the HSL area: {places}. A street address in the event’s place helps.",
+  'commute.unplaced': "Not found in the HSL area: {places}. Open the event and pick its place from the suggestions, or add a street address.",
   'commute.failed': "Could not update: {error}",
   'commute.realtime': "Real-time",
   'commute.platform': "platform {p}",
@@ -614,6 +614,10 @@ const en = {
   'system.backUpNow': "Back up now",
   'system.backingUp': "Backing up…",
   'system.backupsOff': "Automatic backups are off (SECONDBRAIN_BACKUP_KEEP=0 in .env). You can still run npm run backup.",
+  'place.placeholder': "Where? e.g. Exactum or a street address",
+  'place.exact': "on the map",
+  'place.exactHelp': "Picked from the suggestions: HSL trips go to exactly this place. You can add a room after it; changing the place itself makes it plain text again.",
+  'place.used': "used before",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1182,7 +1186,7 @@ const fi: Record<MessageKey, string> = {
   'commute.noRoute': "Tälle matkalle ei löytynyt yhteyttä.",
   'commute.unavailable': "Matkaa ei voitu suunnitella juuri nyt.",
   'commute.noneTomorrow': "Ei matkoja huomenna: huomisissa tapahtumissa ei ole paikkaa, jonne mennä.",
-  'commute.unplaced': "Ei löytynyt HSL-alueelta: {places}. Katuosoite tapahtuman paikassa auttaa.",
+  'commute.unplaced': "Ei löytynyt HSL-alueelta: {places}. Avaa tapahtuma ja valitse paikka ehdotuksista, tai lisää katuosoite.",
   'commute.failed': "Päivitys epäonnistui: {error}",
   'commute.realtime': "Reaaliaikainen",
   'commute.platform': "laituri {p}",
@@ -1228,6 +1232,10 @@ const fi: Record<MessageKey, string> = {
   'system.backUpNow': "Varmuuskopioi nyt",
   'system.backingUp': "Varmuuskopioidaan…",
   'system.backupsOff': "Automaattiset varmuuskopiot ovat pois päältä (SECONDBRAIN_BACKUP_KEEP=0 .env-tiedostossa). Voit silti suorittaa npm run backup.",
+  'place.placeholder': "Missä? esim. Exactum tai katuosoite",
+  'place.exact': "kartalla",
+  'place.exactHelp': "Valittu ehdotuksista: HSL-matkat suunnitellaan juuri tähän paikkaan. Perään voi lisätä huoneen; itse paikan muuttaminen tekee siitä taas pelkkää tekstiä.",
+  'place.used': "käytetty ennen",
 };
 
 const TYPE_NAMES: Record<Lang, Record<ItemType, [string, string]>> = {

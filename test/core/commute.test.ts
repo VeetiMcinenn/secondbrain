@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import {
   buildTrips,
   eventsForDay,
+  geoFromProps,
+  geoText,
   homeFromSettings,
   isRemoteLocation,
   marginFromSettings,
@@ -96,6 +98,24 @@ describe('commute: the day', () => {
       { title: 'Concert', start: '2026-12-14T18:00', end: '2026-12-14T20:00', location: 'Ääniwalli\nPälkäneentie 13b, 00510 Helsinki' },
       { title: 'No end', start: '2026-12-14T19:00', end: '2026-12-14T20:00', location: 'Cafe Regatta' },
     ]);
+  });
+
+  it('carries the coordinates of a place picked from the suggestions', () => {
+    const items = [
+      item({ title: 'Study group', start: '2026-12-14T16:00', end: '2026-12-14T18:00', props: { location: 'Kaisa-talo, Kaikukatu 4, Helsinki', geo: '60.17840,24.94980' } }),
+      item({ title: 'Broken geo', start: '2026-12-14T19:00', end: '2026-12-14T20:00', props: { location: 'Porthania', geo: 'somewhere' } }),
+    ];
+    assert.deepEqual(eventsForDay(items, [], '2026-12-14', TZ), [
+      { title: 'Study group', start: '2026-12-14T16:00', end: '2026-12-14T18:00', location: 'Kaisa-talo, Kaikukatu 4, Helsinki', point: { lat: 60.1784, lon: 24.9498 } },
+      { title: 'Broken geo', start: '2026-12-14T19:00', end: '2026-12-14T20:00', location: 'Porthania' },
+    ]);
+  });
+
+  it('reads and writes saved coordinates', () => {
+    assert.deepEqual(geoFromProps('60.20471,24.96211'), { lat: 60.20471, lon: 24.96211 });
+    assert.deepEqual(geoFromProps(' -33.9, 151.2 '), { lat: -33.9, lon: 151.2 });
+    for (const bad of [undefined, null, 60.2, '', 'Exactum', '60.2', '95,24', '60,200', '60.2,24.9,1']) assert.equal(geoFromProps(bad), null, String(bad));
+    assert.equal(geoText({ lat: 60.204712345, lon: 24.9621 }), '60.20471,24.96210');
   });
 
   it('plans home → places → home, arriving early', () => {

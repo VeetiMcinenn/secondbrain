@@ -184,6 +184,26 @@ describe('commute over the API', () => {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
+  it('goes straight to the coordinates of a place picked from the suggestions', async () => {
+    const fake = fakeDigitransit();
+    const commute = new CommuteService(CONFIG, { dataDir: dir, tz: TZ, fetch: fake.fetch, now: () => at('2026-12-14T07:00') });
+    const app = createApp({ store: t.store, port: 4310, commute });
+    // Not in the fake address search at all: only the saved coordinates can place it.
+    t.store.create({ type: 'event', title: 'Study group', start: '2026-12-14T16:00', end: '2026-12-14T18:00', props: { location: 'Väre, Otaniementie 14, Espoo', geo: '60.18450,24.82700' } });
+    t.store.create({ type: 'event', title: 'Typed place', start: '2026-12-14T19:00', end: '2026-12-14T20:00', props: { location: 'Nowhere In Particular' } });
+    await call(app, 'PATCH', '/api/settings', { commuteHome: HOME });
+    const day = (await (await call(app, 'GET', '/api/commute?date=2026-12-14')).json()) as CommuteDay;
+    assert.deepEqual(summary(day).map((s) => s.slice(0, 2)), [
+      ['home', 'Väre, Otaniementie 14, Espoo'],
+      ['Väre, Otaniementie 14, Espoo', 'home'],
+    ]);
+    assert.deepEqual(day.unplaced.map((e) => e.title), ['Typed place']);
+    const searches = fake.calls.filter((c) => c.url.pathname === '/geocoding/v1/search').map((c) => c.url.searchParams.get('text'));
+    assert.deepEqual(searches, ['Nowhere In Particular'], 'the picked place is never searched');
+    const plans = fake.calls.filter((c) => c.query).map((c) => c.query!);
+    assert.match(plans[0], /destination: \{location: \{coordinate: \{latitude: 60\.18450, longitude: 24\.82700\}\}\}/);
+  });
+
   it('is off without a key', async () => {
     const app = createApp({ store: t.store, port: 4310 });
     assert.equal((await call(app, 'GET', '/api/commute')).status, 503);

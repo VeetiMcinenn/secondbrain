@@ -121,6 +121,14 @@ Everything is reachable with one key or one click. Press `?` for the list.
   drag the bottom edge of an event to change its length, and drag a task
   from *Tasks to schedule* onto the grid to reserve time for it (time
   blocking). Click an empty slot or press `E` for a new event.
+- **Event places**: the new-event dialog and the event page have a place
+  field that suggests as you type: places of your earlier events (works
+  offline) and, with the HSL commute set up, addresses and venues from HSL's
+  search. Picking a suggestion marks the place *on the map*: its coordinates
+  are saved with the event (`geo: 60.20471,24.96211` in the file), and the
+  commute plan goes straight there. You can add a room after it
+  (*Exactum, Pietari Kalmin katu 5, Helsinki, C222*); changing the place
+  itself makes it plain text again.
 - **Repeating events and tasks**: pick *Every week on Tuesday*, *Every month
   on the last Friday* and so on, with an optional end date, or type any
   supported RFC 5545 rule. Moving one occurrence of a repeating event asks
@@ -293,10 +301,12 @@ transport:
   you will be.
 - After the day's last trip it shows **tomorrow's** commute, so in the
   evening you know when to leave in the morning.
-- Places from your calendar work as they are: *Exactum, B123* is looked up as
-  Exactum, and Apple Calendar places by their street address. Places that
-  cannot be found in the HSL area are listed under the trips; a street
-  address in the event's place fixes that.
+- Places picked from the suggestions when adding or editing an event are
+  used exactly, with no lookup. Other places work as they are: *Exactum,
+  B123* is looked up as Exactum, and Apple Calendar places by their street
+  address. Places that cannot be found in the HSL area are listed under the
+  trips; picking the place from the suggestions on the event page, or adding
+  a street address, fixes that.
 - Subscribed calendars count too, such as your Sisu timetable. Sisu's long
   event titles are shortened on the card to the course and the kind of
   teaching (*Ohjelmistotuotanto, Luennot*).
@@ -316,8 +326,10 @@ transport:
 
 **What is sent, and when:** nothing before you choose a starting point. Then
 Digitransit gets each event's place text once (the answer is kept in
-`data/commute.json`), and for each trip your starting point rounded to about
-50 m, the event places and the times. The key stays in `.env` and is never
+`data/commute.json`; places picked from the suggestions need no lookup), and
+for each trip your starting point rounded to about 50 m, the event places and
+the times. While you type in an event's place field, what you have typed
+(from three letters on) goes to HSL's address search for suggestions. The key stays in `.env` and is never
 logged or sent to the browser.
 
 ### Phone access with Tailscale (optional)

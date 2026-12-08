@@ -30,6 +30,26 @@ export interface CommuteEvent {
   start: string;
   end: string;
   location: string;
+  /** Exact coordinates, when the place was picked from the suggestions (props.geo). */
+  point?: Point;
+}
+
+/**
+ * An event's saved coordinates (props.geo, "60.20471,24.96211"), written when
+ * its place is picked from the suggestions. Anything else reads as none.
+ */
+export function geoFromProps(value: unknown): Point | null {
+  if (typeof value !== 'string') return null;
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(value);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
+/** props.geo for a point: five decimals is about a metre. */
+export function geoText(p: Point): string {
+  return `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
 }
 
 /** A trip the day needs, from one place to the next (null = home). */
@@ -258,15 +278,16 @@ export function eventsForDay(
   tz: string,
 ): CommuteEvent[] {
   const out: CommuteEvent[] = [];
-  const add = (title: string, start: string, end: string | null, location: unknown) => {
+  const add = (title: string, start: string, end: string | null, location: unknown, point: Point | null = null) => {
     const where = typeof location === 'string' ? location.trim() : '';
     if (!where || !isDateTime(start) || start.slice(0, 10) !== date) return;
-    out.push({ title, start, end: end && isDateTime(end) && end > start ? end : addMinutesLocal(start, 60, tz), location: where });
+    out.push({ title, start, end: end && isDateTime(end) && end > start ? end : addMinutesLocal(start, 60, tz), location: where, ...(point ? { point } : {}) });
   };
   for (const item of items) {
     if (item.type !== 'event' || !item.start || item.deletedAt || typeof item.props?.location !== 'string') continue;
+    const point = geoFromProps(item.props.geo);
     for (const o of occurrencesBetween({ start: item.start, end: item.end, rrule: item.rrule, exdates: item.exdates }, date, date, tz, 50)) {
-      add(item.title, o.start, o.end, item.props.location);
+      add(item.title, o.start, o.end, item.props.location, point);
     }
   }
   for (const e of external) if (!e.allDay) add(e.title, e.start, e.end, e.location);

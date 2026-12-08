@@ -13,6 +13,7 @@ import { ago, longDate } from '../lib/format.ts';
 import { linkFirstMention, mentionSnippet, unlinkedMentions } from '../lib/links.ts';
 import { Editor } from './Editor.tsx';
 import { Icon, TYPE_ICON } from './Icon.tsx';
+import { PlaceInput, placeProps, type PlaceValue } from './place.tsx';
 import { ItemPicker, type Pick } from './ItemPicker.tsx';
 import { MarkdownView } from './MarkdownView.tsx';
 import { TagInput } from './TagInput.tsx';
@@ -31,7 +32,7 @@ export const PARENT_TYPES: Record<ItemType, ItemType[]> = {
   period: [],
 };
 
-const PROP_FIELDS: Partial<Record<ItemType, { key: string; label: MessageKey; kind?: 'url' | 'number' | 'email' }[]>> = {
+const PROP_FIELDS: Partial<Record<ItemType, { key: string; label: MessageKey; kind?: 'url' | 'number' | 'email' | 'place' }[]>> = {
   resource: [
     { key: 'url', label: 'item.props.url', kind: 'url' },
     { key: 'author', label: 'item.props.author' },
@@ -45,7 +46,7 @@ const PROP_FIELDS: Partial<Record<ItemType, { key: string; label: MessageKey; ki
     { key: 'credits', label: 'item.props.credits', kind: 'number' },
     { key: 'grade', label: 'item.props.grade' },
   ],
-  event: [{ key: 'location', label: 'item.props.location' }],
+  event: [{ key: 'location', label: 'item.props.location', kind: 'place' }],
 };
 
 /** Extra fields for specific types; later milestones register task/event/course editors here. */
@@ -246,9 +247,13 @@ function ItemPage({ item }: { item: Item }) {
           </div>
         )}
         {TypeFields && <TypeFields item={item} />}
-        {fields.map((f) => (
-          <PropField key={`${item.id}-${f.key}`} item={item} field={f.key} label={t(f.label)} kind={f.kind} />
-        ))}
+        {fields.map((f) =>
+          f.kind === 'place' ? (
+            <PlaceField key={`${item.id}-${f.key}`} item={item} label={t(f.label)} />
+          ) : (
+            <PropField key={`${item.id}-${f.key}`} item={item} field={f.key} label={t(f.label)} kind={f.kind} />
+          ),
+        )}
         <div className="prop">
           <span className="prop-label">{t('item.tags')}</span>
           <TagInput tags={item.tags} onChange={(tags) => store.update(item.id, { tags })} />
@@ -374,7 +379,38 @@ function ItemPage({ item }: { item: Item }) {
   );
 }
 
-function PropField({ item, field, label, kind }: { item: Item; field: string; label: string; kind?: 'url' | 'number' | 'email' }) {
+/** An event's place with suggestions; picking one also saves its coordinates (props.geo). */
+function PlaceField({ item, label }: { item: Item; label: string }) {
+  const location = typeof item.props.location === 'string' ? item.props.location : '';
+  const geo = typeof item.props.geo === 'string' ? item.props.geo : null;
+  const [value, setValue] = useState<PlaceValue>({ location, geo });
+  useEffect(() => setValue({ location, geo }), [location, geo]);
+  const save = (next: PlaceValue): void => {
+    const { location: newLocation, geo: newGeo } = placeProps(next);
+    if ((newLocation ?? '') === location.trim() && (newGeo ?? null) === geo) return;
+    store.update(item.id, { props: { ...item.props, location: newLocation, geo: newGeo } });
+  };
+  return (
+    <div className="prop">
+      <span className="prop-label">{label}</span>
+      <span className="prop-value">
+        <PlaceInput
+          className="prop-place"
+          label={label}
+          value={value}
+          onChange={(next, picked) => {
+            setValue(next);
+            if (picked) save(next);
+          }}
+          onEnter={() => save(value)}
+          onBlur={() => save(value)}
+        />
+      </span>
+    </div>
+  );
+}
+
+function PropField({ item, field, label, kind }: { item: Item; field: string; label: string; kind?: 'url' | 'number' | 'email' | 'place' }) {
   const current = item.props[field];
   const [value, setValue] = useState(current === undefined ? '' : String(current));
   useEffect(() => setValue(current === undefined ? '' : String(current)), [current]);
