@@ -650,6 +650,7 @@ const en = {
   'chat.lights.scene': "scene {scene}",
   'chat.lights.all': "All lights",
   'chat.lights.open': "Lights page",
+  'task.subtaskProgress': "{done}/{total} subtasks",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1300,6 +1301,7 @@ const fi: Record<MessageKey, string> = {
   'chat.lights.scene': "tunnelma {scene}",
   'chat.lights.all': "Kaikki valot",
   'chat.lights.open': "Valot-sivu",
+  'task.subtaskProgress': "{done}/{total} alitehtävää",
 };
 
 const TYPE_NAMES: Record<Lang, Record<ItemType, [string, string]>> = {

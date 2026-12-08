@@ -87,6 +87,8 @@ Everything is reachable with one key or one click. Press `?` for the list.
   quick-add syntax: `Submit essay @pe 14 #school !1` (due Friday 14:00,
   tagged, priority 1). Dates can be typed in Finnish or English: `tänään`,
   `huomenna`, `pe`, `ensi ma`, `15.12.`, `+3`, `+2vk`, `fri 14.30`.
+  The **Tasks** page lists a task's subtasks under the task, not on their own:
+  its row shows *1/3 subtasks*, and its page lists and ticks them.
 - **Today** is the daily plan: overdue, due today, scheduled today, the next
   seven days and what you already finished. It opens with a **morning
   briefing**:
