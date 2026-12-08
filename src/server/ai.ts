@@ -9,6 +9,10 @@
 // servers (Ollama, LM Studio, llama.cpp) speak. With a local server nothing
 // leaves your computer.
 import { askPrompt, citedItems, keywords, linkPrompt, parseLinkSuggestions, summarizePrompt, unlinkUnknown, type LinkSuggestion, type Prompt } from '../core/assistant.ts';
+import { CHAT_TOOLS, chatSystemPrompt, historyForModel, linkify, type ChatMessage } from '../core/chat.ts';
+import { msToLocal } from '../core/time.ts';
+import { ChatTools } from './chat.ts';
+import type { ExternalOccurrence } from './subscriptions.ts';
 import { occurrencesBetween } from '../core/recurrence.ts';
 import { addDays } from '../core/time.ts';
 import { isOpenTask, type Item } from '../core/types.ts';
@@ -72,17 +76,33 @@ export class AiError extends Error {
   }
 }
 
+/** Tool-use rounds per chat turn: enough to look up, show and create, not to loop forever. */
+export const CHAT_ROUNDS = 6;
+
+/** Some local models think out loud first. */
+function stripThinking(text: string): string {
+  return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+
 export class Assistant {
   private readonly store: Store;
   private readonly config: AiConfig | null;
   private readonly problem: string | null;
   private readonly fetcher: typeof fetch;
+  private readonly external: (from: string, to: string) => ExternalOccurrence[];
+  private readonly clock: () => number;
 
-  constructor(store: Store, config: AiConfig | null, options: { fetch?: typeof fetch; problem?: string | null } = {}) {
+  constructor(
+    store: Store,
+    config: AiConfig | null,
+    options: { fetch?: typeof fetch; problem?: string | null; external?: (from: string, to: string) => ExternalOccurrence[]; now?: () => number } = {},
+  ) {
     this.store = store;
     this.config = config;
     this.problem = options.problem ?? null;
     this.fetcher = options.fetch ?? ((input, init) => fetch(input, init));
+    this.external = options.external ?? (() => []);
+    this.clock = options.now ?? Date.now;
   }
 
   info(): AiInfo {
@@ -90,10 +110,29 @@ export class Assistant {
     return { enabled: true, provider: this.config.provider, model: this.config.model, host: new URL(this.config.baseUrl).host, local: isLocal(this.config.baseUrl) };
   }
 
+  private requireConfig(): AiConfig {
+    if (!this.config) throw new AiError('The assistant is off. Set it up in .env (see Settings).', 503);
+    return this.config;
+  }
+
   /** One request to the model; returns its text. */
   async complete(prompt: Prompt, maxTokens = 1024): Promise<string> {
-    const config = this.config;
-    if (!config) throw new AiError('The assistant is off. Set it up in .env (see Settings).', 503);
+    const config = this.requireConfig();
+    const anthropic = config.provider === 'anthropic';
+    const body = anthropic
+      ? { model: config.model, max_tokens: maxTokens, system: prompt.system, messages: [{ role: 'user', content: prompt.user }] }
+      : { model: config.model, messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }] };
+    const data = await this.request(body);
+    const text = anthropic
+      ? (data?.content ?? []).filter((c: { type?: string }) => c?.type === 'text').map((c: { text: string }) => c.text).join('')
+      : data?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) throw new AiError('The model returned an empty answer.');
+    return stripThinking(text);
+  }
+
+  /** POST to the provider; errors become messages fit to show (never containing the key). */
+  private async request(body: unknown): Promise<Record<string, any>> {
+    const config = this.requireConfig();
     const anthropic = config.provider === 'anthropic';
     const url = anthropic ? `${config.baseUrl}/v1/messages` : `${config.baseUrl}/chat/completions`;
     const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -103,9 +142,6 @@ export class Assistant {
     } else if (config.apiKey) {
       headers.authorization = `Bearer ${config.apiKey}`;
     }
-    const body = anthropic
-      ? { model: config.model, max_tokens: maxTokens, system: prompt.system, messages: [{ role: 'user', content: prompt.user }] }
-      : { model: config.model, messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }] };
     let res: Response;
     try {
       res = await this.fetcher(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(90_000) });
@@ -121,12 +157,83 @@ export class Assistant {
       const detail = typeof data?.error?.message === 'string' ? `: ${data.error.message.slice(0, 200)}` : '';
       throw new AiError(`The provider answered ${res.status}${detail}`.replaceAll(config.apiKey ?? '\u0000', '…'));
     }
-    const text = anthropic
-      ? (data?.content ?? []).filter((c: { type?: string }) => c?.type === 'text').map((c: { text: string }) => c.text).join('')
-      : data?.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) throw new AiError('The model returned an empty answer.');
-    // Some local models think out loud first.
-    return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    return data ?? {};
+  }
+
+  /**
+   * One chat turn: the model answers the conversation, calling tools (look
+   * things up, show cards, create items) as it goes, at most CHAT_ROUNDS
+   * times. Returns the reply as text and cards.
+   */
+  async chat(messages: ChatMessage[]): Promise<{ message: ChatMessage; steps: string[] }> {
+    const config = this.requireConfig();
+    const tools = new ChatTools({ store: this.store, external: this.external });
+    const steps: string[] = [];
+    const system = chatSystemPrompt(msToLocal(this.clock(), this.store.tz), this.store.tz);
+    const history = historyForModel(messages);
+    const run = (name: string, input: unknown): { content: string; error: boolean } => {
+      steps.push(name);
+      const { result, error } = tools.run(name, input);
+      return { content: JSON.stringify(result), error };
+    };
+
+    if (config.provider === 'anthropic') {
+      const convo: Record<string, unknown>[] = history.map((t) => ({ role: t.role, content: t.text }));
+      const toolSpecs = CHAT_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
+      for (let round = 0; round < CHAT_ROUNDS; round++) {
+        const data = await this.request({ model: config.model, max_tokens: 2000, system, tools: toolSpecs, messages: convo });
+        const content = Array.isArray(data.content) ? (data.content as Record<string, any>[]) : [];
+        for (const c of content) if (c?.type === 'text' && typeof c.text === 'string') tools.addText(stripThinking(c.text));
+        const calls = content.filter((c) => c?.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string');
+        if (calls.length === 0) break;
+        convo.push({ role: 'assistant', content });
+        convo.push({
+          role: 'user',
+          content: calls.map((c) => {
+            const r = run(c.name, c.input);
+            return { type: 'tool_result', tool_use_id: c.id, content: r.content, ...(r.error ? { is_error: true } : {}) };
+          }),
+        });
+      }
+    } else {
+      const convo: Record<string, unknown>[] = [{ role: 'system', content: system }, ...history.map((t) => ({ role: t.role, content: t.text }))];
+      const toolSpecs = CHAT_TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
+      for (let round = 0; round < CHAT_ROUNDS; round++) {
+        const data = await this.request({ model: config.model, messages: convo, tools: toolSpecs });
+        const msg = (data?.choices?.[0]?.message ?? {}) as Record<string, any>;
+        if (typeof msg.content === 'string') tools.addText(stripThinking(msg.content));
+        const calls = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).filter((c: any) => typeof c?.id === 'string' && typeof c?.function?.name === 'string');
+        if (calls.length === 0) break;
+        convo.push({ role: 'assistant', content: msg.content ?? null, tool_calls: calls });
+        for (const c of calls) {
+          let input: unknown = {};
+          try {
+            input = JSON.parse(c.function.arguments || '{}');
+          } catch {
+            convo.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ error: 'arguments were not valid JSON' }) });
+            continue;
+          }
+          convo.push({ role: 'tool', tool_call_id: c.id, content: run(c.function.name, input).content });
+        }
+      }
+    }
+
+    const parts = tools.parts
+      .map((p) =>
+        p.kind === 'text'
+          ? {
+              ...p,
+              text: linkify(p.text, {
+                ref: (r) => tools.resolve(r),
+                item: (id) => !!this.store.get(id) && !this.store.get(id)!.deletedAt,
+                title: (title) => this.store.findByTitle(title).length > 0,
+              }),
+            }
+          : p,
+      )
+      .filter((p) => p.kind !== 'text' || p.text.trim());
+    if (parts.length === 0) throw new AiError('The model returned an empty answer.');
+    return { message: { role: 'assistant', parts, at: new Date(this.clock()).toISOString() }, steps };
   }
 
   async summarize(id: string): Promise<{ summary: string }> {
