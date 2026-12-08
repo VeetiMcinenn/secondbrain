@@ -3532,3 +3532,36 @@ button.light-dot {
     justify-content: flex-end;
   }
 }
+.deleted-card.gone {
+  border-left-color: var(--muted);
+}
+.lights-card ul {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.lights-card li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.lights-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.light-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffd27a;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.light-swatch.off {
+  background: var(--surface-2);
+}
+.light-name {
+  font-weight: 500;
+}
