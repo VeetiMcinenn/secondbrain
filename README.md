@@ -229,19 +229,37 @@ provider (see [Configuration](#configuration)), it can:
 - **Suggest links**: the app searches your own data for items related to
   the note (excluding everything already linked). The model picks up to five
   with a one-line reason each, and *Link* adds a *related* link.
-- **Answer questions** (`G A`, or *Ask your notes…* in `Ctrl+K`), e.g.
-  *What is due before the exam?* or *Mitä kirjoitin graafialgoritmeista?*
-  The answer is built from your items only and cites them as `[[links]]`.
-  Citations of items that do not exist are turned into plain text.
+- **Chat** (*Assistant* in the sidebar, `G A`, or *Chat with the
+  assistant…* in `Ctrl+K`): a conversation in English or Finnish, with
+  starter prompts, a typing indicator and *New chat*. `Enter` sends,
+  `Shift+Enter` starts a new line. The conversation is kept on this device
+  (in the browser) until you start a new one. The assistant uses tools on
+  your data:
+  - It **looks things up**: your agenda for any days (your own events,
+    repeating ones included, subscribed calendars such as Sisu, open and
+    overdue tasks), a search over everything, and any item in full. Try
+    *What do I have this week?*, *Mitä minulla on torstaina?* or *What did
+    I write about graph algorithms?*
+  - **Schedules and lists are shown as cards**, not as a wall of text:
+    grouped by day (*Today*, *Tomorrow*, *Thu 10.12.*), with times, places,
+    the calendar they come from, and task checkboxes you can tick right
+    there. It also points out clashes and gaps.
+  - It **adds events, tasks and notes** when you ask: *Coffee with Aino on
+    Thursday at 14 at Café Regatta, and a task to buy a birthday gift by
+    Friday*. Each new item gets a card with *Open* and *Undo*.
+  - **Everything it mentions is a link inside the app**: a click opens the
+    item, or for a subscribed event its day in the calendar. Links to items
+    that do not exist are turned into plain text, so it cannot point you to
+    something made up.
 
-**What is sent, and when:** nothing, until you press an assistant button.
-Then:
+**What is sent, and when:** nothing, until you press an assistant button
+or send a chat message. Then:
 
 | Action | What goes to the model |
 | --- | --- |
 | Summarize | That item |
 | Suggest links | That item and up to 20 candidates (titles and the first 300 characters of each) |
-| Ask | Your question, up to 12 matching items and your agenda for the next two weeks |
+| Chat | The conversation so far (the last 20 messages) and the results of the lookups the assistant makes to answer: the agenda for the days it asks about, up to 10 search results, items it opens |
 
 The API key is read from `.env` and never stored, logged or sent to the
 browser. With a local model (e.g. [Ollama](https://ollama.com)), nothing
@@ -718,8 +736,11 @@ runs.
   Pi) could run the app instead. There is no list of signed-in devices (sign
   out per device, or change the passcode to sign out everywhere), and
   reminders are not pushed to the phone (they show in an open app window).
-- Assistant chat history, embeddings and automatic tagging. Each question
-  stands alone and retrieval uses the built-in full-text index.
+- Assistant extras: changing or deleting existing items by chat (it only
+  adds new ones; edit them in the app), a list of past chats (one
+  conversation per device), word-by-word streaming of replies, chat history
+  shared between devices, embeddings and automatic tagging. Retrieval uses
+  the built-in full-text index.
 - Hue extras: creating or editing scenes, effects and animations,
   schedules, sensors and live updates (the Lights page polls instead). Make
   scenes in the Hue app; they show up here.
