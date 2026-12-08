@@ -247,6 +247,19 @@ provider (see [Configuration](#configuration)), it can:
   - It **adds events, tasks and notes** when you ask: *Coffee with Aino on
     Thursday at 14 at Café Regatta, and a task to buy a birthday gift by
     Friday*. Each new item gets a card with *Open* and *Undo*.
+  - It **removes** events, tasks and notes when you ask: *Poista torstain
+    salitreeni*. From a repeating event it removes only the occurrence you
+    mean (the rest of the series stays) unless you say all of them, and when
+    more than one item could be meant it asks first. Removed items go to the
+    trash; the card has *Restore*. Events from subscribed calendars (Sisu,
+    iPhone) are read-only and are never removed.
+  - With [Philips Hue](#philips-hue-lights-optional) set up, it **controls
+    your lights**: *Turn off the living room*, *laita työhuoneeseen lämmin
+    valo 40 %*, *make the couch lamp blue*, *Rentoutuminen olohuoneeseen*,
+    *all lights off*. Rooms, zones and single lights by name; on/off,
+    brightness, warm/neutral/cool white, colours by name, and scenes. A card
+    shows what changed, and warns when a bulb did not answer. The lights only
+    respond while the laptop is at home, like the Lights page.
   - **Everything it mentions is a link inside the app**: a click opens the
     item, or for a subscribed event its day in the calendar. Links to items
     that do not exist are turned into plain text, so it cannot point you to
@@ -259,7 +272,7 @@ or send a chat message. Then:
 | --- | --- |
 | Summarize | That item |
 | Suggest links | That item and up to 20 candidates (titles and the first 300 characters of each) |
-| Chat | The conversation so far (the last 20 messages) and the results of the lookups the assistant makes to answer: the agenda for the days it asks about, up to 10 search results, items it opens |
+| Chat | The conversation so far (the last 20 messages) and the results of the lookups the assistant makes to answer: the agenda for the days it asks about, up to 10 search results, items it opens, and the names and on/off state of your rooms, lights and scenes when you ask about lights |
 
 The API key is read from `.env` and never stored, logged or sent to the
 browser. With a local model (e.g. [Ollama](https://ollama.com)), nothing
@@ -736,8 +749,8 @@ runs.
   Pi) could run the app instead. There is no list of signed-in devices (sign
   out per device, or change the passcode to sign out everywhere), and
   reminders are not pushed to the phone (they show in an open app window).
-- Assistant extras: changing or deleting existing items by chat (it only
-  adds new ones; edit them in the app), a list of past chats (one
+- Assistant extras: editing existing items by chat (it adds and removes;
+  edit them in the app), light timers and schedules, a list of past chats (one
   conversation per device), word-by-word streaming of replies, chat history
   shared between devices, embeddings and automatic tagging. Retrieval uses
   the built-in full-text index.
