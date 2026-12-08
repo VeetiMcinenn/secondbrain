@@ -19,6 +19,7 @@ import { CommuteError, type CommuteService } from './commute.ts';
 import { eventsForDay, homeFromSettings, marginFromSettings } from '../core/commute.ts';
 import { isDate } from '../core/time.ts';
 import { loginLanguage, loginPage, SESSION_COOKIE, SESSION_DAYS, type RemoteAccess } from './remote.ts';
+import type { Backups } from './backups.ts';
 
 export interface AppOptions {
   store: Store;
@@ -38,6 +39,10 @@ export interface AppOptions {
   commute?: CommuteService;
   /** Phone access through Tailscale (optional). */
   remote?: RemoteAccess;
+  /** Daily backups (optional). */
+  backups?: Backups;
+  /** Runs under the background supervisor (npm run background). */
+  background?: boolean;
 }
 
 /** Set by the phone listener (main.ts) on every request it forwards. */
@@ -45,7 +50,7 @@ export interface AppBindings {
   remote?: boolean;
 }
 
-export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue, commute, remote }: AppOptions): Hono<{ Bindings: AppBindings }> {
+export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue, commute, remote, backups, background = false }: AppOptions): Hono<{ Bindings: AppBindings }> {
   const app = new Hono<{ Bindings: AppBindings }>();
   /** Settings as the browser sees them: without subscription addresses. */
   const publicSettings = (): Record<string, unknown> => {
@@ -120,6 +125,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
       hue: hue?.info() ?? { enabled: false },
       commute: commute?.info() ?? { enabled: false },
       remote: remote?.info(c.env?.remote === true) ?? { enabled: false },
+      system: { background, backups: backups?.info() ?? { enabled: false } },
       version,
     }),
   );
@@ -397,6 +403,17 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
       return c.json({ error: 'Too many wrong passcodes. Try again later.', retryAfter: result.retryAfter }, 429);
     }
     return c.json({ error: 'Wrong passcode', triesLeft: result.triesLeft }, 401);
+  });
+
+  // "Back up now" in Settings.
+  app.post('/api/backups', (c) => {
+    if (!backups?.enabled) return c.json({ error: 'Automatic backups are off' }, 409);
+    try {
+      backups.runNow();
+      return c.json(backups.info());
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 500);
+    }
   });
 
   app.post('/api/remote/logout', (c) => {

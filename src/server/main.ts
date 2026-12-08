@@ -14,11 +14,14 @@ import { WeatherService } from './weather.ts';
 import { hueConfigFromEnv, HueService } from './hue.ts';
 import { commuteConfigFromEnv, CommuteService } from './commute.ts';
 import { RemoteAccess, remoteConfigFromEnv } from './remote.ts';
+import { backupConfigFromEnv, Backups, type BackupConfig } from './backups.ts';
 
 export interface ServerConfig {
   dataDir: string;
   port: number;
   tz: string;
+  /** Daily backups; left out (off) for the demo and tests. */
+  backups?: { config: BackupConfig; problem: string | null };
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -27,7 +30,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfi
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Invalid SECONDBRAIN_PORT: ${env.SECONDBRAIN_PORT}`);
   const tz = env.SECONDBRAIN_TZ ?? 'Europe/Helsinki';
   if (!isValidTimeZone(tz)) throw new Error(`Invalid SECONDBRAIN_TZ: ${tz}`);
-  return { dataDir: resolve(env.SECONDBRAIN_DATA_DIR ?? 'data'), port, tz };
+  return { dataDir: resolve(env.SECONDBRAIN_DATA_DIR ?? 'data'), port, tz, backups: backupConfigFromEnv(env) };
 }
 
 export function startServer(config: ServerConfig): { store: Store; close: () => void } {
@@ -45,7 +48,9 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   const commute = new CommuteService(commuteConfigFromEnv(process.env), { dataDir: config.dataDir, tz: config.tz });
   const remoteEnv = remoteConfigFromEnv(process.env, config.port);
   const remote = new RemoteAccess(remoteEnv.config, { problem: remoteEnv.problem });
-  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant, weather, hue, commute, remote });
+  const backups = new Backups({ dataDir: config.dataDir, tz: config.tz, config: config.backups?.config ?? null, problem: config.backups?.problem });
+  const background = process.env.SECONDBRAIN_BACKGROUND === '1';
+  const app = createApp({ store, port: config.port, staticDir: resolve('dist/web'), version, subscriptions, assistant, weather, hue, commute, remote, backups, background });
   const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, (info) => {
     console.log(`Second Brain ${version} → http://127.0.0.1:${info.port}`);
     console.log(`Data folder: ${config.dataDir}`);
@@ -57,10 +62,14 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
     else if (lights.problem) console.log(`Philips Hue is off: ${lights.problem}`);
     if (commute.info().enabled) console.log('Commute (HSL): on');
     if (remoteEnv.problem) console.log(`Phone access is off: ${remoteEnv.problem}`);
+    const backupInfo = backups.info();
+    if (backupInfo.enabled) console.log(`Daily backups: ${backupInfo.dir} (keeps ${backupInfo.keep}${backupInfo.copy ? ', with a second copy' : ''})`);
+    if (backupInfo.problem) console.log(backupInfo.problem);
+    backups.start(); // after the listener is up, so the first backup never delays the start
   });
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`Port ${config.port} is already in use. Is Second Brain already running? (Set SECONDBRAIN_PORT to change it.)`);
+      console.error(`Port ${config.port} is already in use. Is Second Brain already running, maybe in the background (npm run background -- --status)? (Set SECONDBRAIN_PORT to change the port.)`);
     } else {
       console.error(err);
     }
@@ -80,6 +89,7 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   });
   const close = (): void => {
     stopDailyNotes();
+    backups.stop();
     subscriptions.stop();
     remoteServer?.close();
     server.close();
