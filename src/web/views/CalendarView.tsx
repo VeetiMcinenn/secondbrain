@@ -10,6 +10,7 @@ import { isPlainKey, moveSelection, useKeydown } from '../app/keys.ts';
 import { itemPath, navigate, type Route } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
 import { DateInput } from '../components/DateInput.tsx';
+import { PlaceInput, placeProps, type PlaceValue } from '../components/place.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { DueChip, PriorityFlag, TaskCheckbox, useComplete } from '../components/tasks.tsx';
 import { EmptyState, Modal } from '../components/ui.tsx';
@@ -760,15 +761,17 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState(start);
   const [minutes, setMinutes] = useState(start.length > 10 ? 60 : 0);
+  const [place, setPlace] = useState<PlaceValue>({ location: '', geo: null });
   const create = () => {
     const name = title.trim();
     if (!name) return;
+    const props = placeProps(place);
     const item =
       minutes === 0
-        ? store.create({ type: 'event', title: name, start: when.slice(0, 10), end: when.slice(0, 10) })
+        ? store.create({ type: 'event', title: name, start: when.slice(0, 10), end: when.slice(0, 10), props })
         : (() => {
             const from = when.length > 10 ? when : `${when}T09:00`;
-            return store.create({ type: 'event', title: name, start: from, end: addMinutesLocal(from, minutes, store.tz) });
+            return store.create({ type: 'event', title: name, start: from, end: addMinutesLocal(from, minutes, store.tz), props });
           })();
     onClose();
     return item;
@@ -790,6 +793,10 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
             }
           }}
         />
+        <label className="new-event-place">
+          <span className="muted small">{t('item.props.location')}</span>
+          <PlaceInput value={place} onChange={(v) => setPlace(v)} onEnter={create} />
+        </label>
         <div className="new-event-fields">
           <label>
             <span className="muted small">{t('event.when')}</span>
