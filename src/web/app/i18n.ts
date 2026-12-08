@@ -601,6 +601,19 @@ const en = {
   'remote.here': "You are using Second Brain on this device through Tailscale. It works while the laptop is awake with Second Brain running.",
   'remote.signOut': "Sign out on this device",
   'remote.offline': "Cannot reach the laptop. Is it awake, with Second Brain running and Tailscale on?",
+  'system.title': "Always on and backups",
+  'system.background': "Second Brain runs in the background, with no terminal window to keep open.",
+  'system.backgroundHelp': "npm run background also starts it whenever you sign in to Windows. After git pull or editing .env: npm run background -- --restart. To check on it: npm run background -- --status. To stop it: npm run background -- --off.",
+  'system.terminal': "Second Brain runs in a terminal window: it stops when you close that window or restart the computer.",
+  'system.terminalHelp': "To keep it running in the background (also for phone access) and start it with Windows: stop npm start, then run npm run background.",
+  'system.lastBackup': "Last backup: {when}",
+  'system.noBackup': "No backup yet. The first one is made within a few minutes.",
+  'system.backupHelp': "A backup of your notes, tasks and calendar is made every day; the newest {n} are kept.",
+  'system.backupCopy': "Each one is also copied to your second backup folder.",
+  'system.backupFailed': "The last automatic backup failed:",
+  'system.backUpNow': "Back up now",
+  'system.backingUp': "Backing up…",
+  'system.backupsOff': "Automatic backups are off (SECONDBRAIN_BACKUP_KEEP=0 in .env). You can still run npm run backup.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1202,6 +1215,19 @@ const fi: Record<MessageKey, string> = {
   'remote.here': "Käytät Second Brainia tällä laitteella Tailscalen kautta. Se toimii, kun kannettava on hereillä ja Second Brain käynnissä.",
   'remote.signOut': "Kirjaudu ulos tällä laitteella",
   'remote.offline': "Kannettavaan ei saada yhteyttä. Onko se hereillä, Second Brain käynnissä ja Tailscale päällä?",
+  'system.title': "Aina päällä ja varmuuskopiot",
+  'system.background': "Second Brain toimii taustalla, eikä mitään pääteikkunaa tarvitse pitää auki.",
+  'system.backgroundHelp': "npm run background käynnistää sen myös aina, kun kirjaudut Windowsiin. Kun olet tehnyt git pullin tai muokannut .env-tiedostoa: npm run background -- --restart. Tilan näet komennolla npm run background -- --status ja pysäytät sen komennolla npm run background -- --off.",
+  'system.terminal': "Second Brain toimii pääteikkunassa: se pysähtyy, kun suljet ikkunan tai käynnistät tietokoneen uudelleen.",
+  'system.terminalHelp': "Jos haluat sen pysyvän päällä taustalla (myös puhelinkäyttöä varten) ja käynnistyvän Windowsin mukana, pysäytä npm start ja suorita npm run background.",
+  'system.lastBackup': "Viimeisin varmuuskopio: {when}",
+  'system.noBackup': "Varmuuskopioita ei ole vielä. Ensimmäinen tehdään muutaman minuutin kuluessa.",
+  'system.backupHelp': "Muistiinpanoista, tehtävistä ja kalenterista tehdään varmuuskopio joka päivä; uusimmat {n} säilytetään.",
+  'system.backupCopy': "Jokainen kopioidaan myös toiseen varmuuskopiokansioosi.",
+  'system.backupFailed': "Viimeisin automaattinen varmuuskopio epäonnistui:",
+  'system.backUpNow': "Varmuuskopioi nyt",
+  'system.backingUp': "Varmuuskopioidaan…",
+  'system.backupsOff': "Automaattiset varmuuskopiot ovat pois päältä (SECONDBRAIN_BACKUP_KEEP=0 .env-tiedostossa). Voit silti suorittaa npm run backup.",
 };
 
 const TYPE_NAMES: Record<Lang, Record<ItemType, [string, string]>> = {

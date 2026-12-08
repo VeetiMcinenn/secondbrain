@@ -38,7 +38,9 @@ seconds, only after updates).
 **Install it as an app.** Open http://127.0.0.1:4310 in Edge or Chrome and
 choose *Install Second Brain* (the icon at the right end of the address bar).
 You get a normal window with its own taskbar icon; right-click the icon for
-*Quick capture*. The server must be running (`npm start`).
+*Quick capture*. The server must be running (`npm start`, or in the
+background with `npm run background`, see
+[Running in the background](#running-in-the-background-windows)).
 
 ## Using Second Brain
 
@@ -371,6 +373,33 @@ When it is not, the phone says it cannot reach the laptop. The lights work
 from the phone wherever you are, as long as the laptop is at home. To turn
 phone access off: `npm run remote:setup -- --off`, then restart.
 
+### Running in the background (Windows)
+
+`npm start` stops when you close its terminal window or restart the computer.
+To keep Second Brain running without a window, and start it whenever you sign
+in to Windows:
+
+```sh
+npm run background                # turn on (stop npm start first)
+npm run background -- --status    # is it running? when was the last backup?
+npm run background -- --restart   # after git pull or editing .env
+npm run background -- --off       # stop, and no longer start with Windows
+```
+
+- It adds a *SecondBrain* entry to your Windows startup programs (Task
+  Manager → Startup apps lists it). No administrator rights needed.
+- A small supervisor (`scripts/supervisor.ts`) runs the server and starts it
+  again if it stops: after 2 s, then waiting longer each time, at most 5
+  minutes.
+- What the server prints goes to `data/logs/secondbrain.log` (about 1 MB at
+  most, plus one older log).
+- If `npm start` is already running in a terminal, the background copy waits
+  and takes over within 30 seconds of you closing it. Running `npm start`
+  while the background copy runs just tells you so.
+- *Settings → Always on and backups* shows which way it is running.
+- The app follows your power settings: on battery the laptop may still go to
+  sleep, and the app (and phone access) pauses until it wakes.
+
 ## Your data
 
 Everything lives in one folder (default `data/`, gitignored):
@@ -381,6 +410,8 @@ data/
 ├── subscriptions/        last copy of each subscribed calendar (.ics)
 ├── weather.json          last weather forecast (for offline use)
 ├── commute.json          places found for your events, latest trip plans
+├── logs/                 secondbrain.log when running in the background
+├── background.pid        which process runs in the background (while it runs)
 └── vault/                one markdown file per item
     ├── Inbox/            captured, not yet filed
     ├── Notes/  Tasks/  Events/  Projects/  People/  Resources/
@@ -484,8 +515,24 @@ Your notes, tasks and calendar must never end up in git:
 
 ## Backup and restore
 
+**Automatic.** While Second Brain runs, it backs up your data once a day into
+`backups/secondbrain-<date>-<time>/` and keeps the newest 14. A laptop that
+was asleep or off catches up a few minutes after it wakes. *Settings → Always
+on and backups* shows the last backup and has a *Back up now* button. If a
+backup fails, Settings shows why, and the app tries again an hour later.
+
+**A second copy elsewhere.** `backups/` sits on the same disk as your data,
+so it does not help if the laptop is lost or broken. Set
+`SECONDBRAIN_BACKUP_COPY_DIR` in `.env` to a folder that OneDrive (or a USB
+drive) keeps, for example
+`SECONDBRAIN_BACKUP_COPY_DIR=C:\Users\<you>\OneDrive\Second Brain backups`,
+and every backup is copied there too (keeping the same number). Note that
+this puts your notes, tasks and calendar in that cloud service, unencrypted.
+
+**By hand:**
+
 ```sh
-npm run backup                  # → backups/secondbrain-<timestamp>/
+npm run backup                  # → backups/secondbrain-<date>-<time>/
 npm run backup -- D:\Backups\sb  # or any folder, e.g. a USB stick or a synced drive
 ```
 
@@ -516,6 +563,9 @@ Copy `.env.example` to `.env` (gitignored) and adjust:
 | `SECONDBRAIN_REMOTE_URL` | *(empty: off)* | Phone access: this computer's Tailscale address, e.g. `https://laptop.tail1234.ts.net`. Set by `npm run remote:setup` |
 | `SECONDBRAIN_REMOTE_PASSCODE_HASH` | | Phone access: the passcode's scrypt hash (never the passcode itself). Set by `npm run remote:setup` |
 | `SECONDBRAIN_REMOTE_PORT` | `4312` | Phone access: the local port Tailscale forwards to (127.0.0.1 only) |
+| `SECONDBRAIN_BACKUP_DIR` | `backups` | Where the daily backups go |
+| `SECONDBRAIN_BACKUP_KEEP` | `14` | How many daily backups to keep; `0` turns automatic backups off |
+| `SECONDBRAIN_BACKUP_COPY_DIR` | *(empty: none)* | A second folder (e.g. in OneDrive) that gets a copy of every backup |
 
 The key belongs only in `.env`, which is gitignored; the pre-commit hook
 also refuses anything that looks like an API key.
@@ -668,5 +718,10 @@ runs.
   travel blocks in the calendar views, and guessing whether you go home
   between events far apart (it goes straight to the next place). Only the
   HSL area is covered.
+- Background mode on macOS and Linux (`npm run background` is
+  Windows-only; use launchd or a systemd user service there), waking the
+  laptop from sleep, and a Windows service that runs before you sign in.
+- Encrypted backups and a restore button. Restoring is copying two things
+  back by hand (see Backup and restore).
 - Multiple users, sharing and cloud sync. It is a single-person, local app;
   sync the data folder yourself if you want it on two machines.
