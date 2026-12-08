@@ -3143,3 +3143,17 @@ button.light-dot {
     row-gap: 2px;
   }
 }
+
+/* ── Always on and backups (Settings) ─────────────────────────────── */
+.system-settings .system-path {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.system-settings .button {
+  margin-top: 4px;
+}
+.system-settings code.command {
+  font-family: var(--mono);
+  font-size: 0.95em;
+  white-space: nowrap;
+}

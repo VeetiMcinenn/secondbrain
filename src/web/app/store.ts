@@ -45,6 +45,23 @@ export interface RemoteStatusInfo {
   problem?: string;
 }
 
+export interface BackupStatusInfo {
+  enabled: boolean;
+  keep?: number;
+  dir?: string;
+  copy?: boolean;
+  last?: string | null;
+  count?: number;
+  error?: string | null;
+  problem?: string;
+}
+
+export interface SystemStatusInfo {
+  /** Runs under npm run background (no terminal window, starts with Windows). */
+  background: boolean;
+  backups: BackupStatusInfo;
+}
+
 interface Bootstrap {
   items: Item[];
   links: Link[];
@@ -56,6 +73,7 @@ interface Bootstrap {
   hue?: HueStatusInfo;
   commute?: CommuteStatusInfo;
   remote?: RemoteStatusInfo;
+  system?: SystemStatusInfo;
 }
 
 interface Saved {
@@ -94,6 +112,8 @@ export class ClientStore {
   hue: HueStatusInfo = { enabled: false };
   commute: CommuteStatusInfo = { enabled: false };
   remote: RemoteStatusInfo = { enabled: false };
+  /** Null with an older server that does not report it. */
+  system: SystemStatusInfo | null = null;
   version = 0;
 
   private listeners = new Set<() => void>();
@@ -109,6 +129,13 @@ export class ClientStore {
   };
 
   getVersion = (): number => this.version;
+
+  /** After "Back up now". */
+  setBackups(backups: BackupStatusInfo): void {
+    if (!this.system) return;
+    this.system = { ...this.system, backups };
+    this.changed();
+  }
 
   private changed(): void {
     this.version++;
@@ -130,6 +157,7 @@ export class ClientStore {
       this.hue = boot.hue ?? { enabled: false };
       this.commute = boot.commute ?? { enabled: false };
       this.remote = boot.remote ?? { enabled: false };
+      this.system = boot.system ?? null;
       this.ready = true;
       this.offline = false;
     } catch {
