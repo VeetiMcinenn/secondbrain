@@ -12,6 +12,7 @@ import { ValidationError } from '../core/items.ts';
 import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../storage/store.ts';
 import { displayUrl, type Subscriptions } from './subscriptions.ts';
 import { AiError, type Assistant } from './ai.ts';
+import { readConversation } from '../core/chat.ts';
 import { placeFromSettings, type WeatherService } from './weather.ts';
 import { HueError, type HueService } from './hue.ts';
 import { HueCommandError } from '../core/hue.ts';
@@ -330,6 +331,17 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
   app.post('/api/ai/summarize', (c) => ai(c, (a, body) => a.summarize(String(body.id))));
   app.post('/api/ai/links', (c) => ai(c, (a, body) => a.suggestLinks(String(body.id))));
   app.post('/api/ai/ask', (c) => ai(c, (a, body) => a.ask(typeof body.question === 'string' ? body.question : '')));
+  app.post('/api/ai/chat', (c) =>
+    ai(c, (a, body) => {
+      let messages;
+      try {
+        messages = readConversation(body.messages);
+      } catch (err) {
+        throw new AiError((err as Error).message, 400);
+      }
+      return a.chat(messages);
+    }),
+  );
 
   app.get('/api/export/calendar.ics', (c) => {
     c.header('content-type', 'text/calendar; charset=utf-8');
