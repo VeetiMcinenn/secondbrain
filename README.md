@@ -89,16 +89,34 @@ Everything is reachable with one key or one click. Press `?` for the list.
   `huomenna`, `pe`, `ensi ma`, `15.12.`, `+3`, `+2vk`, `fri 14.30`.
   The **Tasks** page lists a task's subtasks under the task, not on their own:
   its row shows *1/3 subtasks*, and its page lists and ticks them.
-- **Today** is the daily plan: overdue, due today, scheduled today, the next
-  seven days and what you already finished. It opens with a **morning
-  briefing**:
-  - **Your day:** what is on now, or *Free until 12:15 (3 h 30 min), then
-    Lecture · Exactum B123*. Subscribed calendars count. It also shows how
-    many events are left, tasks for today and overdue ones, and Finnish
-    holidays (today's, or the next within a week). Once today's events are
-    over, it shows how tomorrow starts.
-  - **Weather** for a town you pick (the first time, right on the card;
-    later in *Settings → Weather*):
+- **Today** fits the day on one screen: a top line, then the schedule and the
+  tasks side by side (one column on a phone).
+  - **Top line:** small chips under the date: what is on now, *Leave in 25
+    min → Porthania* or *Free until 11:55*, the weather, the next exam
+    (*DSA exam: in 6 days*), a Finnish holiday within a week, the inbox
+    count, today's note (a dot once written) and, when it has been a week,
+    the weekly review. Chips with nothing to say stay hidden.
+  - **Today's schedule** is one timeline: events (subscribed calendars
+    too), time reserved for tasks and the HSL trips between them, in time
+    order, each thing once. Two things at the same time are marked
+    *⚠ Overlaps …*; gaps of an hour or more read *Free until 12:15 (2 h)*;
+    what is on now is highlighted, and a line marks the present. What is
+    over folds into *Earlier today: 3*. Once the day is done it shows how
+    tomorrow starts (the first four things, trips included).
+  - **Tasks:** one list, overdue first (in red), then due and scheduled
+    today; the five most urgent show, then *Show 3 more*. Tasks with time
+    reserved today are on the timeline instead (overdue ones stay in the
+    list). Under it, one line: *Next 7 days: 4* (click to open) · *2 done
+    today*.
+  - **Exams** get a card of their own in the last three days before them.
+  - **Customize** (top right) turns sections, chips and HSL trips on or off
+    and orders the sections, on each device separately (saved in the
+    browser): for example, no weather on the laptop but weather on the
+    phone. On a wide screen the first section goes on the left. *Recently
+    edited* is off by default (Notes and `Ctrl K` list recent items too).
+  - **Weather** for a town you pick (the first time, from the *Set up
+    weather* chip; later in *Settings → Weather*). Click the weather chip
+    for the details:
     - now, feels-like, wind (m/s), today's range and chance of rain;
     - the next 18 hours in three-hour steps, and tomorrow;
     - sunrise, sunset and day length, with the change since yesterday;
@@ -110,11 +128,12 @@ Everything is reachable with one key or one click. Press `?` for the list.
     account). Only the town's coordinates, rounded to about a kilometre,
     are sent, at most every half hour while the Today page is open. The
     last forecast is kept in `data/weather.json` and shown, marked as old,
-    when you are offline. *Not now* on the card, or *Turn off* in Settings,
-    hides the weather.
+    when you are offline. *Not now* when setting it up, *Turn off* in
+    Settings, or Customize hides the weather.
   - **Commute** (optional): when to leave for each event that has a place,
     which bus, tram, metro or train to take, and the way back home, by HSL
-    public transport. See [Commute with HSL](#commute-with-hsl-optional).
+    public transport, as trips on the timeline. See
+    [Commute with HSL](#commute-with-hsl-optional).
 - **Projects** show progress, the next step and the deadline; projects
   without a next step are flagged.
 - **Calendar** (`G C`): day, week, month and agenda views show events, tasks
@@ -319,21 +338,22 @@ browser.
 
 ### Commute with HSL (optional)
 
-The Today page shows how to get to the places in your calendar by HSL public
-transport:
+The Today page's schedule shows how to get to the places in your calendar by
+HSL public transport, as trips between the events:
 
 - **When to leave** for the first event that has a place (to be there five
   minutes before it starts; change that in Settings), on to the next place
   when it changes, and **back home** after the last event. Events at the same
   place in a row (Exactum, then Physicum next door) need no trip, and online
   meetings (Zoom, Teams, links) are skipped.
-- Each trip shows the lines with their departure times and stops, platforms,
-  walking minutes and **real-time delays** (a green dot: the vehicle reports
-  its position). Plans are refreshed every couple of minutes as the trip
+- Each trip shows when to leave, the lines and when you are there; click it
+  for every leg: departure times and stops, platforms, walking minutes and
+  **real-time delays** (a green dot: the vehicle reports its position). The
+  top line counts down the next departure (*Leave in 25 min → Porthania*). Plans are refreshed every couple of minutes as the trip
   nears; if you are running late, it shows the next connection and how late
   you will be.
-- After the day's last trip it shows **tomorrow's** commute, so in the
-  evening you know when to leave in the morning.
+- After the day's last trip, the schedule shows the start of **tomorrow**
+  with its trips, so in the evening you know when to leave in the morning.
 - Places picked from the suggestions when adding or editing an event are
   used exactly, with no lookup. Other places work as they are: *Exactum,
   B123* is looked up as Exactum, and Apple Calendar places by their street
@@ -341,8 +361,8 @@ transport:
   trips; picking the place from the suggestions on the event page, or adding
   a street address, fixes that.
 - Subscribed calendars count too, such as your Sisu timetable. Sisu's long
-  event titles are shortened on the card to the course and the kind of
-  teaching (*Ohjelmistotuotanto, Luennot*).
+  event titles are shortened in trips and chips to the course and the kind
+  of teaching (*Ohjelmistotuotanto, Luennot*).
 
 **Set up** (once):
 
@@ -351,11 +371,11 @@ transport:
    open *Products → Digitransit developer API → Subscribe*, and copy the key
    from *Profile*.
 2. Add it to `.env` as `SECONDBRAIN_DIGITRANSIT_KEY=…` and restart the app.
-3. Choose your **home** as the starting point, on the Today card or in
-   *Settings → Commute (HSL)*. Events within about 250 m of it count as
-   being there and need no trip, so pick home rather than school; the card
-   says so when all of a day's events are at the starting point, and always
-   shows where the trips start from.
+3. Choose your **home** as the starting point, under the Today page's
+   schedule or in *Settings → Commute (HSL)*. Events within about 250 m of
+   it count as being there and need no trip, so pick home rather than
+   school; the schedule says so when all of a day's events are at the
+   starting point. Customize on the Today page can hide the trips.
 
 **What is sent, and when:** nothing before you choose a starting point. Then
 Digitransit gets each event's place text once (the answer is kept in
@@ -762,6 +782,10 @@ runs.
 - Control through Philips' cloud. The app talks to the bridge only on the
   local network; away from home, use phone access (the laptop has to be at
   home and awake).
+- Today page extras: dragging sections into place (Customize moves them up
+  and down), choosing the column of each section, sharing the layout between
+  devices, and tasks due at a time on the timeline (a deadline stays in the
+  task list, so the timeline only holds things that take time).
 - Commute extras: city bikes, cars, walking speed and route preferences,
   travel blocks in the calendar views, and guessing whether you go home
   between events far apart (it goes straight to the next place). Only the
