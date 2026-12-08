@@ -24,10 +24,25 @@ export interface ChatEntry {
   calendar: string | null;
 }
 
+/** One change to the lights, for the lights card. */
+export interface LightChange {
+  /** Room, zone or light name; the scene's room for scenes. */
+  name: string;
+  what: 'room' | 'zone' | 'light' | 'all' | 'scene';
+  on: boolean | null;
+  brightness: number | null;
+  /** The colour or white tone set, as #rrggbb (for a swatch). */
+  color: string | null;
+  scene: string | null;
+}
+
 export type ChatPart =
   | { kind: 'text'; text: string }
   | { kind: 'items'; title: string | null; entries: ChatEntry[] }
-  | { kind: 'created'; id: string; itemType: string; title: string; when: string | null };
+  | { kind: 'created'; id: string; itemType: string; title: string; when: string | null }
+  /** Moved to the trash, or (with occurrence) one occurrence of a repeating event skipped. */
+  | { kind: 'deleted'; id: string; itemType: string; title: string; when: string | null; occurrence: string | null }
+  | { kind: 'lights'; changes: LightChange[]; warnings: string[] };
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -74,6 +89,22 @@ function partFrom(value: unknown): ChatPart | null {
   if (p.kind === 'created' && typeof p.id === 'string' && typeof p.title === 'string') {
     return { kind: 'created', id: p.id, itemType: str(p.itemType) ?? 'note', title: p.title, when: str(p.when) };
   }
+  if (p.kind === 'deleted' && typeof p.id === 'string' && typeof p.title === 'string') {
+    return { kind: 'deleted', id: p.id, itemType: str(p.itemType) ?? 'note', title: p.title, when: str(p.when), occurrence: str(p.occurrence) };
+  }
+  if (p.kind === 'lights' && Array.isArray(p.changes)) {
+    const changes = p.changes
+      .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && typeof (c as { name?: unknown }).name === 'string')
+      .map((c) => ({
+        name: String(c.name).slice(0, 80),
+        what: (['room', 'zone', 'light', 'all', 'scene'].includes(String(c.what)) ? c.what : 'light') as LightChange['what'],
+        on: typeof c.on === 'boolean' ? c.on : null,
+        brightness: typeof c.brightness === 'number' ? c.brightness : null,
+        color: str(c.color),
+        scene: str(c.scene),
+      }));
+    return { kind: 'lights', changes: changes.slice(0, 20), warnings: Array.isArray(p.warnings) ? p.warnings.filter((w): w is string => typeof w === 'string').slice(0, 5) : [] };
+  }
   return null;
 }
 
@@ -116,10 +147,22 @@ function entryLine(e: ChatEntry): string {
   return `- ${when ? `${when} ` : ''}${e.title}${ref}`;
 }
 
+function lightLine(c: LightChange): string {
+  if (c.what === 'scene') return `scene ${c.scene} in ${c.name}`;
+  const bits = [c.on === false ? 'off' : c.on ? 'on' : null, c.brightness !== null ? `${c.brightness}%` : null, c.color].filter(Boolean);
+  return `${c.name} ${bits.join(' ')}`.trim();
+}
+
 function partForModel(part: ChatPart): string {
   if (part.kind === 'text') return unlinkForModel(part.text);
   if (part.kind === 'items') return `[Shown to the user as a list${part.title ? `: ${part.title}` : ''}]\n${part.entries.map(entryLine).join('\n')}`;
-  return `[Created ${part.itemType} "${part.title}" (item:${part.id})${part.when ? `, ${part.when}` : ''}]`;
+  if (part.kind === 'created') return `[Created ${part.itemType} "${part.title}" (item:${part.id})${part.when ? `, ${part.when}` : ''}]`;
+  if (part.kind === 'deleted') {
+    return part.occurrence
+      ? `[Removed the ${part.occurrence} occurrence of repeating ${part.itemType} "${part.title}" (item:${part.id})]`
+      : `[Moved ${part.itemType} "${part.title}" (item:${part.id}) to the trash]`;
+  }
+  return `[Lights changed: ${part.changes.map(lightLine).join('; ')}]`;
 }
 
 /**
@@ -267,6 +310,21 @@ export const CHAT_TOOLS: ToolSpec[] = [
     },
   },
   {
+    name: 'delete_item',
+    description:
+      "Remove one of the user's events, tasks or notes, only when the user asks for it. It goes to the trash, where the user can restore it. " +
+      "For a repeating event, scope 'this' skips only the occurrence the ref points to (use a ref from agenda), scope 'all' removes the whole series. " +
+      'Events from subscribed calendars (e.g. the university timetable) cannot be removed.',
+    schema: {
+      type: 'object',
+      properties: {
+        ref: { type: 'string', description: 'A ref like "r3" from agenda or search, or an item id.' },
+        scope: { type: 'string', enum: ['this', 'all'], description: "Repeating events only: 'this' occurrence or 'all' of them." },
+      },
+      required: ['ref'],
+    },
+  },
+  {
     name: 'create_note',
     description: "Create a note in the user's notes. Only when the user asks for it (or clearly agrees).",
     schema: {
@@ -282,9 +340,44 @@ export const CHAT_TOOLS: ToolSpec[] = [
   },
 ];
 
+/** Tools that only exist when the Philips Hue lights are set up. */
+export const LIGHT_TOOLS: ToolSpec[] = [
+  {
+    name: 'lights_status',
+    description: "The user's Philips Hue lights: rooms and zones (on/off, brightness, scenes) and each light (on/off, brightness, whether it can show colours, whether it is reachable).",
+    schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'set_lights',
+    description:
+      'Switch or adjust lights, only when the user asks. The target is a room, zone or light by name (as lights_status lists them, in any case or language spelling), or "all". ' +
+      'Setting brightness, a white tone or a colour also switches the light on.',
+    schema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: 'Room, zone or light name, or "all".' },
+        on: { type: 'boolean' },
+        brightness: { type: 'integer', minimum: 1, maximum: 100, description: 'Percent.' },
+        white: { type: 'string', enum: ['warm', 'neutral', 'cool', 'daylight'], description: 'White tone.' },
+        color: { type: 'string', description: 'A colour name (red, orange, yellow, green, cyan, blue, purple, pink; Finnish names work too) or "#rrggbb". Only for lights that can show colours.' },
+      },
+      required: ['target'],
+    },
+  },
+  {
+    name: 'light_scene',
+    description: 'Turn on a Hue scene by name, only when the user asks. Give the room or zone too when the same scene name exists in several.',
+    schema: {
+      type: 'object',
+      properties: { scene: { type: 'string' }, room: { type: 'string', description: 'Room or zone name (optional).' } },
+      required: ['scene'],
+    },
+  },
+];
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-export function chatSystemPrompt(now: string, tz: string): string {
+export function chatSystemPrompt(now: string, tz: string, options: { lights?: boolean } = {}): string {
   const [y, m, d] = now.slice(0, 10).split('-').map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   return [
@@ -295,6 +388,10 @@ export function chatSystemPrompt(now: string, tz: string): string {
     '- To list several events or tasks, call show_items with their refs instead of writing them out. The card already shows titles, times and places: never repeat them as a list in text. Add at most a sentence or two of your own (what stands out, gaps, clashes).',
     '- When you mention a single item in text, link it: [its title](ref:r3) with the ref a tool returned, or [its title](item:ID) with an id from earlier. Never write a link you did not get from a tool.',
     '- Create items only when the user asks (or clearly agrees). Resolve relative dates ("next Friday", "huomenna") from Now yourself. If the time or date is ambiguous, ask once instead of guessing. After creating, confirm in one short sentence; the app shows a card for it.',
+    '- Remove items only when the user asks to. Find them with agenda or search first; if more than one could be meant, ask which. For a repeating event, remove only the occurrence the user means (scope \'this\') unless they say all of them; if it is unclear, ask. After removing, say so in one sentence; the app shows a card with Restore.',
+    ...(options.lights
+      ? ['- You can control the user\'s Philips Hue lights with set_lights and light_scene when they ask ("turn off the living room", "laita työhuoneeseen lämmin valo"). Check names with lights_status when unsure. Confirm in one short sentence; the app shows a card.']
+      : []),
     '- Do not narrate tool use ("Let me check…"); call the tools, then answer.',
     '- Write dates as d.M. (with the year only if it is not this year) and times as 24-hour HH:mm. Answer in the language the user writes in (Finnish or English). Be brief and friendly; markdown is fine.',
   ].join('\n');

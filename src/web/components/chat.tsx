@@ -4,7 +4,7 @@
 // calendar for subscribed events. The conversation is kept on this device
 // (localStorage) until you start a new chat.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ChatEntry, ChatMessage, ChatPart } from '../../core/chat.ts';
+import type { ChatEntry, ChatMessage, ChatPart, LightChange } from '../../core/chat.ts';
 import type { ItemType } from '../../core/types.ts';
 import { api } from '../app/api.ts';
 import { useI18n, type MessageKey } from '../app/i18n.ts';
@@ -237,7 +237,10 @@ function Part({ part }: { part: ChatPart }) {
     );
   }
   if (part.kind === 'items') return <ItemsCard title={part.title} entries={part.entries} />;
-  return <CreatedCard id={part.id} itemType={part.itemType} title={part.title} />;
+  if (part.kind === 'created') return <CreatedCard id={part.id} itemType={part.itemType} title={part.title} />;
+  if (part.kind === 'deleted') return <DeletedCard id={part.id} itemType={part.itemType} title={part.title} occurrence={part.occurrence} />;
+  if (part.kind === 'lights') return <LightsCard changes={part.changes} warnings={part.warnings} />;
+  return null;
 }
 
 // ── Cards ──────────────────────────────────────────────────────────────
@@ -340,6 +343,80 @@ function CreatedCard({ id, itemType, title }: { id: string; itemType: string; ti
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Moved to the trash (or one occurrence skipped), with Restore. */
+function DeletedCard({ id, itemType, title, occurrence }: { id: string; itemType: string; title: string; occurrence: string | null }) {
+  const { t, lang } = useI18n();
+  const s = useStore();
+  const item = s.get(id);
+  const today = s.today();
+  // Restored when the occurrence is no longer skipped, or the item is back from the trash.
+  const restored = !!item && (occurrence ? !item.exdates.includes(occurrence) && !item.deletedAt : !item.deletedAt);
+  const restore = (): void => {
+    if (occurrence) {
+      if (item) store.update(id, { exdates: item.exdates.filter((x) => x !== occurrence) });
+    } else {
+      // Trashed items are not in the browser's copy; the server restores it and the store reloads.
+      store.restore(id);
+    }
+  };
+  const when = occurrence ? (occurrence.length > 10 ? dueLabel(occurrence, today, lang) : relativeDay(occurrence, today, lang)) : null;
+  return (
+    <section className={`chat-card created-card deleted-card${restored ? '' : ' gone'}`}>
+      <Icon name={restored ? typeIcon(itemType) : 'trash'} size={16} />
+      <div className="created-main">
+        <div className="muted small">{restored ? t('chat.restored') : occurrence ? t('chat.deletedOne') : t('chat.deleted')}</div>
+        {restored ? <a href={`#${itemPath(id)}`}>{item?.title ?? title}</a> : <s>{title}</s>}
+        {when && <div className="muted small">{when}</div>}
+      </div>
+      {!restored && (item || !occurrence) && (
+        <div className="created-actions">
+          <button className="button ghost small" onClick={restore}>
+            <Icon name="undo" size={13} /> {t('chat.restore')}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What the assistant did to the lights, with a link to the Lights page. */
+function LightsCard({ changes, warnings }: { changes: LightChange[]; warnings: string[] }) {
+  const { t } = useI18n();
+  const line = (c: LightChange): string => {
+    if (c.what === 'scene') return t('chat.lights.scene', { scene: c.scene ?? '' });
+    if (c.on === false) return t('chat.lights.off');
+    return c.brightness !== null ? t('chat.lights.onAt', { n: c.brightness }) : t('chat.lights.on');
+  };
+  return (
+    <section className="chat-card lights-card">
+      <h4>
+        <Icon name="bulb" size={13} /> {t('chat.lights.title')}
+      </h4>
+      <ul>
+        {changes.map((c, i) => (
+          <li key={i}>
+            <span
+              className={`light-swatch${c.on === false ? ' off' : ''}`}
+              style={c.on !== false && c.color ? { background: c.color } : undefined}
+              aria-hidden="true"
+            />
+            <span className="light-name">{c.what === 'all' ? t('chat.lights.all') : c.name}</span>
+            <span className="muted small">{line(c)}</span>
+          </li>
+        ))}
+      </ul>
+      {warnings.map((w, i) => (
+        <p key={i} className="warn-text small">
+          {w}
+        </p>
+      ))}
+      <a className="muted small" href="#/lights">
+        {t('chat.lights.open')} →
+      </a>
     </section>
   );
 }

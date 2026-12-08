@@ -620,7 +620,7 @@ const en = {
   'place.used': "used before",
   'chat.title': "Assistant",
   'chat.newChat': "New chat",
-  'chat.hello': "Hi! I can look up your schedule, tasks and notes, and add events, tasks and notes for you. What do you need?",
+  'chat.hello': "Hi! I can look up your schedule, tasks and notes, add or remove events, tasks and notes, and control your lights. What do you need?",
   'chat.starter1': "What's on today?",
   'chat.starter2': "Summarize my week",
   'chat.starter3': "What is due before Friday?",
@@ -639,6 +639,17 @@ const en = {
   'chat.open': "Open",
   'chat.undo': "Undo",
   'chat.removed': "Removed",
+  'chat.deleted': "Moved to the trash",
+  'chat.deletedOne': "This occurrence removed",
+  'chat.restore': "Restore",
+  'chat.restored': "Restored",
+  'chat.lights.title': "Lights",
+  'chat.lights.on': "on",
+  'chat.lights.onAt': "on, {n} %",
+  'chat.lights.off': "off",
+  'chat.lights.scene': "scene {scene}",
+  'chat.lights.all': "All lights",
+  'chat.lights.open': "Lights page",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1259,7 +1270,7 @@ const fi: Record<MessageKey, string> = {
   'place.used': "käytetty ennen",
   'chat.title': "Avustaja",
   'chat.newChat': "Uusi keskustelu",
-  'chat.hello': "Hei! Voin katsoa aikataulusi, tehtäväsi ja muistiinpanosi sekä lisätä tapahtumia, tehtäviä ja muistiinpanoja puolestasi. Mitä tarvitset?",
+  'chat.hello': "Hei! Voin katsoa aikataulusi, tehtäväsi ja muistiinpanosi, lisätä ja poistaa tapahtumia, tehtäviä ja muistiinpanoja sekä ohjata valojasi. Mitä tarvitset?",
   'chat.starter1': "Mitä minulla on tänään?",
   'chat.starter2': "Tee yhteenveto viikostani",
   'chat.starter3': "Mitä pitää palauttaa ennen perjantaita?",
@@ -1278,6 +1289,17 @@ const fi: Record<MessageKey, string> = {
   'chat.open': "Avaa",
   'chat.undo': "Kumoa",
   'chat.removed': "Poistettu",
+  'chat.deleted': "Siirretty roskakoriin",
+  'chat.deletedOne': "Tämä kerta poistettu",
+  'chat.restore': "Palauta",
+  'chat.restored': "Palautettu",
+  'chat.lights.title': "Valot",
+  'chat.lights.on': "päällä",
+  'chat.lights.onAt': "päällä, {n} %",
+  'chat.lights.off': "pois",
+  'chat.lights.scene': "tunnelma {scene}",
+  'chat.lights.all': "Kaikki valot",
+  'chat.lights.open': "Valot-sivu",
 };
 
 const TYPE_NAMES: Record<Lang, Record<ItemType, [string, string]>> = {

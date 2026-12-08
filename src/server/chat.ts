@@ -10,7 +10,11 @@ import {
   whenText,
   type ChatEntry,
   type ChatPart,
+  type LightChange,
 } from '../core/chat.ts';
+import { fold } from '../core/commute.ts';
+import { hexToXy, HueCommandError, mirekToHex, type HueGroup, type HueState } from '../core/hue.ts';
+import { HueError, type HueService } from './hue.ts';
 import { occurrencesBetween } from '../core/recurrence.ts';
 import { addDays, isDate } from '../core/time.ts';
 import { isOpenTask, ITEM_TYPES, type Item, type ItemInput } from '../core/types.ts';
@@ -22,7 +26,24 @@ export interface ChatToolsOptions {
   store: Store;
   /** Subscribed calendars' events (left out in tests that do not need them). */
   external?: (from: string, to: string) => ExternalOccurrence[];
+  /** Philips Hue, when it is set up. */
+  hue?: HueService | null;
 }
+
+/** White tones as mirek (warm ≈ 2200 K … daylight ≈ 6500 K). */
+export const WHITE_MIREK: Record<string, number> = { warm: 454, neutral: 333, cool: 250, daylight: 153 };
+
+/** Colour names the model may pass, in English and Finnish. */
+export const COLOR_HEX: Record<string, string> = {
+  red: '#ff3b30', punainen: '#ff3b30',
+  orange: '#ff9500', oranssi: '#ff9500',
+  yellow: '#ffd60a', keltainen: '#ffd60a',
+  green: '#34c759', vihrea: '#34c759',
+  cyan: '#32d2f5', turquoise: '#32d2f5', turkoosi: '#32d2f5',
+  blue: '#0a84ff', sininen: '#0a84ff',
+  purple: '#bf5af2', violet: '#bf5af2', violetti: '#bf5af2', lila: '#bf5af2',
+  pink: '#ff2d92', pinkki: '#ff2d92', vaaleanpunainen: '#ff2d92', magenta: '#ff2d92', fuchsia: '#ff2d92',
+};
 
 const MAX_DAYS = 31;
 
@@ -38,11 +59,15 @@ export class ChatTools {
   readonly parts: ChatPart[] = [];
   private readonly store: Store;
   private readonly external: (from: string, to: string) => ExternalOccurrence[];
+  private readonly hue: HueService | null;
   private readonly refs = new Map<string, ChatEntry>();
+  /** The rule-generated key of each repeating event occurrence agenda returned (exdates use it). */
+  private readonly occurrenceKeys = new Map<ChatEntry, string>();
 
   constructor(options: ChatToolsOptions) {
     this.store = options.store;
     this.external = options.external ?? (() => []);
+    this.hue = options.hue ?? null;
   }
 
   /** What a ref (or an item id) stands for, for links and show_items. */
@@ -62,7 +87,7 @@ export class ChatTools {
   }
 
   /** Runs one tool call; the result goes back to the model as JSON. */
-  run(name: string, input: unknown): { result: unknown; error: boolean } {
+  async run(name: string, input: unknown): Promise<{ result: unknown; error: boolean }> {
     const args = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
     try {
       switch (name) {
@@ -80,12 +105,21 @@ export class ChatTools {
           return { result: this.create(eventInput(args, this.store.tz), args), error: false };
         case 'create_note':
           return { result: this.create(noteInput(args), args), error: false };
+        case 'delete_item':
+          return { result: this.remove(args), error: false };
+        case 'lights_status':
+          return { result: await this.lightsStatus(), error: false };
+        case 'set_lights':
+          return { result: await this.setLights(args), error: false };
+        case 'light_scene':
+          return { result: await this.lightScene(args), error: false };
         default:
           return { result: { error: `Unknown tool ${name}` }, error: true };
       }
     } catch (err) {
       // Bad arguments and validation problems go back to the model so it can fix them.
-      const known = err instanceof ToolInputError || err instanceof ValidationError || err instanceof NotFoundError;
+      const known =
+        err instanceof ToolInputError || err instanceof ValidationError || err instanceof NotFoundError || err instanceof HueError || err instanceof HueCommandError;
       if (!known) throw err;
       return { result: { error: (err as Error).message }, error: true };
     }
@@ -136,7 +170,9 @@ export class ChatTools {
     for (const item of all) {
       if (item.type !== 'event' || !item.start) continue;
       for (const o of occurrencesBetween({ start: item.start, end: item.end, rrule: item.rrule, exdates: item.exdates }, from, to, this.store.tz, 200)) {
-        events.push(this.entryOf(item, { start: o.start, end: o.end }));
+        const entry = this.entryOf(item, { start: o.start, end: o.end });
+        if (item.rrule) this.occurrenceKeys.set(entry, o.key);
+        events.push(entry);
       }
     }
     const own = new Set(events.map((e) => `${e.start}|${e.title.toLowerCase()}`));
@@ -214,6 +250,148 @@ export class ChatTools {
     const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim().slice(0, 120) : null;
     this.parts.push({ kind: 'items', title, entries });
     return { shown: entries.length, ...(unknown.length ? { unknown_refs: unknown } : {}) };
+  }
+
+  private remove(args: Record<string, unknown>): unknown {
+    const ref = typeof args.ref === 'string' ? args.ref.trim() : '';
+    const entry = ref ? this.resolve(ref) : null;
+    if (!entry) throw new ToolInputError(`Nothing known as ${ref || '(no ref)'}; look it up with agenda or search first`);
+    if (!entry.id) throw new ToolInputError(`"${entry.title}" comes from the subscribed calendar ${entry.calendar ?? ''}, which is read-only here; it cannot be removed.`);
+    const item = this.store.require(entry.id);
+    const scope = args.scope === 'this' || args.scope === 'all' ? args.scope : null;
+    if (item.rrule && scope === null) {
+      throw new ToolInputError(`"${item.title}" repeats (${item.rrule}). Ask the user whether to remove only this occurrence (scope "this") or the whole series (scope "all").`);
+    }
+    if (item.rrule && scope === 'this') {
+      const key = this.occurrenceKeys.get(entry);
+      if (!key) throw new ToolInputError('To remove one occurrence, use the ref agenda returned for that day.');
+      if (!item.exdates.includes(key)) this.store.update(item.id, { exdates: [...item.exdates, key] });
+      this.parts.push({ kind: 'deleted', id: item.id, itemType: item.type, title: item.title, when: entry.start, occurrence: key });
+      return { removed: { title: item.title, occurrence: entry.start, the_rest_of_the_series: 'kept' } };
+    }
+    this.store.remove(item.id);
+    this.parts.push({ kind: 'deleted', id: item.id, itemType: item.type, title: item.title, when: whenText(item), occurrence: null });
+    return { removed: { title: item.title, type: item.type, ...(item.rrule ? { whole_series: true } : {}) }, restorable: 'from the trash' };
+  }
+
+  // ── Lights ───────────────────────────────────────────────────────────
+
+  private requireHue(): HueService {
+    if (!this.hue) throw new ToolInputError('The Philips Hue lights are not set up in this app.');
+    return this.hue;
+  }
+
+  private async lightsStatus(): Promise<unknown> {
+    const state = await this.requireHue().state(true);
+    const group = (g: HueGroup) => ({
+      name: g.name,
+      kind: g.kind,
+      on: g.on,
+      ...(g.brightness !== null ? { brightness: Math.round(g.brightness) } : {}),
+      lights: g.lightIds.map((id) => state.lights.find((l) => l.id === id)?.name).filter(Boolean),
+      ...(g.scenes.length ? { scenes: g.scenes.map((s) => s.name + (s.active ? ' (active)' : '')) } : {}),
+    });
+    return {
+      rooms: state.rooms.map(group),
+      zones: state.zones.map(group),
+      lights: state.lights.map((l) => ({
+        name: l.name,
+        on: l.on,
+        ...(l.brightness !== null ? { brightness: Math.round(l.brightness) } : {}),
+        colors: l.color,
+        white_tones: l.mirekRange !== null,
+        ...(l.reachable ? {} : { reachable: false }),
+      })),
+    };
+  }
+
+  /** A room, zone or light by name; "all" for the whole home. */
+  private findTarget(state: HueState, name: string): { what: LightChange['what']; name: string; id: string; colors: boolean } {
+    const key = fold(name.trim());
+    if (['all', 'kaikki', 'everything', 'kaikki valot', 'all lights'].includes(key)) {
+      if (!state.allId) throw new ToolInputError('The bridge has no group for the whole home.');
+      return { what: 'all', name: 'all', id: state.allId, colors: state.lights.some((l) => l.color) };
+    }
+    const candidates = [
+      ...[...state.rooms, ...state.zones].filter((g) => g.groupedLightId).map((g) => ({
+        what: g.kind as LightChange['what'],
+        name: g.name,
+        id: g.groupedLightId!,
+        colors: g.lightIds.some((id) => state.lights.find((l) => l.id === id)?.color),
+      })),
+      ...state.lights.map((l) => ({ what: 'light' as const, name: l.name, id: l.id, colors: l.color })),
+    ];
+    const exact = candidates.filter((c) => fold(c.name) === key);
+    const partial = exact.length ? exact : candidates.filter((c) => fold(c.name).includes(key) || key.includes(fold(c.name)));
+    if (partial.length === 1 || (partial.length > 1 && exact.length >= 1)) return partial[0];
+    const names = candidates.map((c) => `${c.name} (${c.what})`).join(', ');
+    if (partial.length > 1) throw new ToolInputError(`"${name}" matches several: ${partial.map((c) => c.name).join(', ')}. Which one?`);
+    throw new ToolInputError(`No room, zone or light called "${name}". There are: ${names}.`);
+  }
+
+  private async setLights(args: Record<string, unknown>): Promise<unknown> {
+    const hue = this.requireHue();
+    const targetName = typeof args.target === 'string' ? args.target : '';
+    if (!targetName.trim()) throw new ToolInputError('target is required');
+    const target = this.findTarget(await hue.state(), targetName);
+    const command: { on?: boolean; brightness?: number; mirek?: number; xy?: { x: number; y: number } } = {};
+    let color: string | null = null;
+    if (typeof args.on === 'boolean') command.on = args.on;
+    if (args.brightness !== undefined && args.brightness !== null) command.brightness = Math.round(Number(args.brightness));
+    if (typeof args.white === 'string' && args.white) {
+      const mirek = WHITE_MIREK[args.white];
+      if (!mirek) throw new ToolInputError('white must be warm, neutral, cool or daylight');
+      command.mirek = mirek;
+      color = mirekToHex(mirek);
+    }
+    if (typeof args.color === 'string' && args.color.trim()) {
+      const raw = args.color.trim();
+      const hex = /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : COLOR_HEX[fold(raw).replace(/\s+/g, '')];
+      if (!hex) throw new ToolInputError(`Unknown colour "${raw}". Use one of: ${Object.keys(COLOR_HEX).filter((k) => /^[a-z]+$/.test(k)).slice(0, 8).join(', ')}, or #rrggbb.`);
+      if (!target.colors) throw new ToolInputError(`${target.name} cannot show colours, only white tones.`);
+      command.xy = hexToXy(hex);
+      color = hex;
+    }
+    if (command.on === false && Object.keys(command).length > 1) delete command.on; // "dim to 20%" wins over a stray off
+    const { warnings, state } = target.what === 'light' ? await hue.setLight(target.id, command) : await hue.setGroup(target.id, command);
+    const after = target.what === 'light' ? state.lights.find((l) => l.id === target.id) : [...state.rooms, ...state.zones].find((g) => g.groupedLightId === target.id);
+    const on = command.on ?? (after ? after.on : true);
+    this.addLightChange(
+      { name: target.name, what: target.what, on, brightness: command.brightness ?? (on && after?.brightness != null ? Math.round(after.brightness) : null), color: on ? color : null, scene: null },
+      warnings,
+    );
+    return { done: { target: target.name, kind: target.what, on, ...(command.brightness ? { brightness: command.brightness } : {}) }, ...(warnings.length ? { warnings } : {}) };
+  }
+
+  private async lightScene(args: Record<string, unknown>): Promise<unknown> {
+    const hue = this.requireHue();
+    const sceneName = typeof args.scene === 'string' ? fold(args.scene.trim()) : '';
+    const roomName = typeof args.room === 'string' ? fold(args.room.trim()) : '';
+    if (!sceneName) throw new ToolInputError('scene is required');
+    const state = await hue.state();
+    const all = [...state.rooms, ...state.zones].flatMap((g) => g.scenes.map((s) => ({ scene: s, group: g })));
+    const inRoom = roomName ? all.filter((x) => fold(x.group.name).includes(roomName) || roomName.includes(fold(x.group.name))) : all;
+    const exact = inRoom.filter((x) => fold(x.scene.name) === sceneName);
+    const matches = exact.length ? exact : inRoom.filter((x) => fold(x.scene.name).includes(sceneName));
+    if (matches.length === 0) {
+      throw new ToolInputError(`No scene called "${args.scene}"${roomName ? ` in ${args.room}` : ''}. Scenes: ${all.map((x) => `${x.scene.name} (${x.group.name})`).join(', ') || 'none'}.`);
+    }
+    if (matches.length > 1) throw new ToolInputError(`Several scenes match: ${matches.map((x) => `${x.scene.name} (${x.group.name})`).join(', ')}. Which room?`);
+    const { scene, group } = matches[0];
+    const { warnings } = await hue.recallScene(scene.id);
+    this.addLightChange({ name: group.name, what: 'scene', on: true, brightness: null, color: null, scene: scene.name }, warnings);
+    return { done: { scene: scene.name, room: group.name }, ...(warnings.length ? { warnings } : {}) };
+  }
+
+  /** Several light changes in one reply share a card. */
+  private addLightChange(change: LightChange, warnings: string[]): void {
+    const last = this.parts.at(-1);
+    if (last?.kind === 'lights') {
+      last.changes.push(change);
+      last.warnings.push(...warnings);
+    } else {
+      this.parts.push({ kind: 'lights', changes: [change], warnings: [...warnings] });
+    }
   }
 
   private create(input: ItemInput, args: Record<string, unknown>): unknown {
