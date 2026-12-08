@@ -1,22 +1,42 @@
-// The commute on the Today page: when to leave for the places in today's
-// calendar and how to get there by HSL public transport, and back home (from
-// GET /api/commute, which plans with Digitransit). After the day's last trip
-// it shows tomorrow's. Settings → Commute holds the starting point.
-import { useEffect, useState } from 'react';
-import { homeFromSettings, marginFromSettings, shortEventTitle, showTomorrow, tripsAhead, type CommuteDay, type CommuteHome, type Leg, type Trip } from '../../core/commute.ts';
-import { addDays, minutesBetween, msToLocal } from '../../core/time.ts';
+// The commute (HSL): when to leave for the places in the calendar and how to
+// get there by public transport, and back home (from GET /api/commute, which
+// plans with Digitransit). The trips show on the Today page's timeline
+// (components/timeline.tsx); Settings → Commute holds the starting point.
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { homeFromSettings, marginFromSettings, shortEventTitle, type CommuteDay, type CommuteHome, type Leg, type Trip } from '../../core/commute.ts';
+import { minutesBetween } from '../../core/time.ts';
 import { api } from '../app/api.ts';
-import { useNow } from '../app/hooks.ts';
 import { useI18n, type MessageKey } from '../app/i18n.ts';
 import { store, useStore } from '../app/store.ts';
-import { ago, timeLabel } from '../lib/format.ts';
+import { timeLabel } from '../lib/format.ts';
 import { Icon } from './Icon.tsx';
 
 /** The latest answer for each date, so coming back to Today shows it at once. */
 const latest = new Map<string, CommuteDay>();
+const cacheListeners = new Set<() => void>();
+let cacheVersion = 0;
+
+function remember(date: string, day: CommuteDay): void {
+  latest.set(date, day);
+  cacheVersion++;
+  for (const fn of cacheListeners) fn();
+}
+
+function subscribeCache(fn: () => void): () => void {
+  cacheListeners.add(fn);
+  return () => {
+    cacheListeners.delete(fn);
+  };
+}
+
+/** The last commute plan fetched for a date (by the timeline), without fetching. */
+export function useCachedCommuteDay(date: string | null): CommuteDay | null {
+  useSyncExternalStore(subscribeCache, () => cacheVersion);
+  return date ? (latest.get(date) ?? null) : null;
+}
 
 /** The commute for a date (null: none), read again every 2 minutes and when the calendar changes. */
-function useCommuteDay(date: string | null, refresh: string): { day: CommuteDay | null; error: string | null } {
+export function useCommuteDay(date: string | null, refresh: string): { day: CommuteDay | null; error: string | null } {
   const [state, setState] = useState<{ date: string | null; day: CommuteDay | null; error: string | null }>({ date: null, day: null, error: null });
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -31,7 +51,7 @@ function useCommuteDay(date: string | null, refresh: string): { day: CommuteDay 
       api<CommuteDay>('GET', `/api/commute?date=${date}`).then(
         (day) => {
           if (!alive) return;
-          latest.set(date, day);
+          remember(date, day);
           setState({ date, day, error: null });
         },
         (err) => alive && setState({ date, day: latest.get(date) ?? null, error: (err as Error).message }),
@@ -46,94 +66,72 @@ function useCommuteDay(date: string | null, refresh: string): { day: CommuteDay 
   return state.date === date ? state : { day: latest.get(date) ?? null, error: null };
 }
 
-/** Today page: on when a Digitransit key is set; asks for the starting point first. */
-export function CommuteCard() {
-  const s = useStore();
-  if (!s.commute.enabled) return null;
-  const home = homeFromSettings(s.settings.commuteHome);
-  if (!home) return s.settings.commuteHidden === true ? null : <CommuteSetup />;
-  return <CommutePanel home={home} />;
+/** The key that refreshes the commute plans: the starting point, the margin and any calendar change. */
+export function commuteRefresh(home: CommuteHome | null, margin: unknown, version: number): string {
+  return home ? `${home.lat},${home.lon},${marginFromSettings(margin)},${version}` : '';
 }
 
-function CommutePanel({ home }: { home: CommuteHome }) {
-  const s = useStore();
-  const { t, lang } = useI18n();
-  const now = useNow(30_000);
-  const nowLocal = msToLocal(now, s.tz);
-  const today = s.today();
-  const refresh = `${home.lat},${home.lon},${marginFromSettings(s.settings.commuteMargin)},${s.version}`;
-  const todays = useCommuteDay(today, refresh);
-  // After the day's last trip, or on a day with nothing to go to: tomorrow's.
-  const tomorrow = !!todays.day && showTomorrow(todays.day, nowLocal);
-  const tomorrows = useCommuteDay(tomorrow ? addDays(today, 1) : null, refresh);
-  const shown = tomorrow ? tomorrows : todays;
-  const day = shown.day;
-  const trips = day ? (tomorrow ? day.trips.filter((trip) => !trip.past) : tripsAhead(day, nowLocal)) : [];
-  // Today's failure stays visible after moving on to tomorrow.
-  const error = shown.error ?? day?.error ?? (tomorrow ? (todays.error ?? todays.day?.error ?? null) : null);
+/** Under the timeline: why trips are missing (events at the starting point, places not found) and failed updates. */
+export function CommuteNotes({ day, error, home, tomorrow }: { day: CommuteDay | null; error: string | null; home: CommuteHome | null; tomorrow: boolean }) {
+  const { t } = useI18n();
+  const failure = error ?? day?.error ?? null;
   const unplaced = day?.unplaced ?? [];
-  const atStart = trips.length === 0 ? (day?.atStart ?? []) : [];
-
+  const atStart = day && day.trips.length === 0 ? (day.atStart ?? []) : [];
+  if (!failure && unplaced.length === 0 && atStart.length === 0) return null;
   return (
-    <section className="panel commute">
-      <h3>
-        <Icon name="bus" size={14} /> {t(tomorrow ? 'commute.tomorrow' : 'commute.today')}
-        <span className="spacer" />
-        {day?.fetchedAt && <span className="muted small">HSL · {ago(day.fetchedAt, now, lang, today, s.tz)}</span>}
-      </h3>
-      {!day && !error && <p className="muted">{t('commute.loading')}</p>}
-      {trips.length > 0 && (
-        <ol className="trips">
-          {trips.map((trip, i) => (
-            <TripRow key={`${trip.kind}|${trip.arriveBy ?? trip.notBefore}`} trip={trip} first={i === 0 && !tomorrow} nowLocal={nowLocal} />
-          ))}
-        </ol>
-      )}
-      {day && trips.length === 0 && atStart.length > 0 && (
-        // Everything is at the starting point: say so (a school picked as the start looks like this).
-        <p>
+    <div className="commute-notes">
+      {atStart.length > 0 && home && (
+        <p className="muted small">
           {t(tomorrow ? 'commute.atStartTomorrow' : 'commute.atStartToday', { place: home.label })} <a href="#/settings">{t('commute.startHint')}</a>
         </p>
       )}
-      {day && trips.length === 0 && atStart.length === 0 && tomorrow && <p className="muted">{t('commute.noneTomorrow')}</p>}
       {unplaced.length > 0 && (
         <p className="muted small">
           {t('commute.unplaced', { places: unplaced.map((u) => `“${u.location.split('\n')[0]}” (${shortEventTitle(u.title)})`).join(', ') })}
         </p>
       )}
-      {error && <p className="warn-text small">{t('commute.failed', { error })}</p>}
-      <p className="commute-from muted small">
-        {t('commute.fromLine', { place: home.label })} · <a href="#/settings">{t('commute.change')}</a>
-      </p>
-    </section>
+      {failure && <p className="warn-text small">{t('commute.failed', { error: failure })}</p>}
+    </div>
   );
 }
 
-function TripRow({ trip, first, nowLocal }: { trip: Trip; first: boolean; nowLocal: string }) {
+/** A trip on the Today timeline: when to leave, where to, the lines; click for every leg. */
+export function TimelineTrip({ trip, past, now, leaveChip, nowLocal }: { trip: Trip; past: boolean; now: boolean; leaveChip: boolean; nowLocal: string }) {
   const { t, lang } = useI18n();
+  const [open, setOpen] = useState(false);
   const it = trip.itinerary;
-  const name = (place: Trip['from']) => (place ? place.name : t('commute.home'));
-  const leaveIn = first && it ? minutesBetween(nowLocal, it.start) : null;
+  const leaveIn = leaveChip && it ? minutesBetween(nowLocal, it.start) : null;
+  const transit = it ? it.legs.filter((leg) => leg.mode !== 'WALK') : [];
   return (
-    <li className={`trip${trip.lateBy > 0 ? ' late' : ''}`}>
-      <div className="trip-head">
-        <span className="trip-time">{it ? timeLabel(it.start, lang) : '–'}</span>
-        <span className="trip-places">
-          {name(trip.from)} → {name(trip.to)}
-        </span>
-        <span className="spacer" />
-        {leaveIn !== null && leaveIn >= -2 && leaveIn <= 90 && (
-          <span className={`leave-chip${leaveIn <= 5 ? ' soon' : ''}`}>{leaveIn <= 0 ? t('commute.leaveNow') : t('commute.leaveIn', { n: leaveIn })}</span>
-        )}
+    <li
+      className={`row agenda-row trip-row${past ? ' past' : ''}${now ? ' now' : ''}${trip.lateBy > 0 ? ' late' : ''}`}
+      aria-expanded={open}
+      title={t('today.tripDetails')}
+      onClick={() => setOpen((v) => !v)}
+    >
+      <span className="agenda-time">{it ? timeLabel(it.start, lang) : '–'}</span>
+      <span className="agenda-bar trip-bar" aria-hidden="true" />
+      <div className="row-main">
+        <div className="row-title">
+          <Icon name="bus" size={13} /> → {trip.to ? trip.to.name : t('commute.home')}
+          {transit.map((leg, i) => (
+            <span key={i} className={`line mode-${leg.mode.toLowerCase()}`}>
+              {leg.line ?? t(MODES[leg.mode] ?? 'commute.mode.other')}
+            </span>
+          ))}
+          {leaveIn !== null && leaveIn >= -2 && leaveIn <= 90 && (
+            <span className={`leave-chip${leaveIn <= 5 ? ' soon' : ''}`}>{leaveIn <= 0 ? t('commute.leaveNow') : t('commute.leaveIn', { n: leaveIn })}</span>
+          )}
+        </div>
+        <div className="row-meta">
+          {it && <span>{t('commute.arrive', { time: timeLabel(it.end, lang) })}</span>}
+          {trip.next && <span>{t('commute.for', { title: shortEventTitle(trip.next.title), time: timeLabel(trip.next.start, lang) })}</span>}
+          {trip.lateBy > 0 && <span className="warn-text">{t('commute.late', { n: trip.lateBy })}</span>}
+          {trip.stale && <span>{t('commute.stale')}</span>}
+          {!it && <span className="warn-text">{t(trip.error === 'UNAVAILABLE' ? 'commute.unavailable' : 'commute.noRoute')}</span>}
+        </div>
+        {open && it && <Legs legs={it.legs} />}
       </div>
-      <p className="trip-sub">
-        {it && t('commute.arrive', { time: timeLabel(it.end, lang) })}
-        {trip.next && ` · ${t('commute.for', { title: shortEventTitle(trip.next.title), time: timeLabel(trip.next.start, lang) })}`}
-        {!trip.next && trip.prev && ` · ${t('commute.after', { title: shortEventTitle(trip.prev.title) })}`}
-        {trip.lateBy > 0 && <span className="warn-text"> · {t('commute.late', { n: trip.lateBy })}</span>}
-        {trip.stale && ` · ${t('commute.stale')}`}
-      </p>
-      {it ? <Legs legs={it.legs} /> : <p className="warn-text small">{t(trip.error === 'UNAVAILABLE' ? 'commute.unavailable' : 'commute.noRoute')}</p>}
     </li>
   );
 }
@@ -172,10 +170,11 @@ function Legs({ legs }: { legs: Leg[] }) {
   );
 }
 
-function CommuteSetup() {
+/** Choosing the starting point, under the timeline the first time. */
+export function CommuteSetup() {
   const { t } = useI18n();
   return (
-    <section className="panel commute setup">
+    <div className="commute setup">
       <h3>
         <Icon name="bus" size={14} /> {t('commute.settingsTitle')}
       </h3>
@@ -184,7 +183,7 @@ function CommuteSetup() {
       <button className="button ghost small" onClick={() => store.updateSettings({ commuteHidden: true })}>
         {t('commute.notNow')}
       </button>
-    </section>
+    </div>
   );
 }
 

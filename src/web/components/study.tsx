@@ -14,6 +14,7 @@ import { describeRRule } from '../lib/recurrence-text.ts';
 import { DateInput } from './DateInput.tsx';
 import { Icon } from './Icon.tsx';
 import { Modal } from './ui.tsx';
+import { TodayChip } from '../views/TodayView.tsx';
 import { PALETTE } from '../lib/colors.ts';
 
 /** A course's colour (props.color, the same palette as the calendar). */
@@ -256,12 +257,12 @@ export function ExamDialog({ course, onClose }: { course: Item; onClose: () => v
   );
 }
 
-/** Today page: exams in the next three weeks, with a countdown. */
-export function ExamCountdown() {
+/** Today page: exams in the next `within` days, with a countdown. */
+export function ExamCountdown({ within = 21 }: { within?: number }) {
   const s = useStore();
   const { t, lang } = useI18n();
   const today = s.today();
-  const exams = useMemo(() => upcomingExams(s.items.values(), today, 21), [s.version, today]);
+  const exams = useMemo(() => upcomingExams(s.items.values(), today, within), [s.version, today, within]);
   if (exams.length === 0) return null;
   return (
     <section className="panel exams-soon">
@@ -286,3 +287,29 @@ export function ExamCountdown() {
     </section>
   );
 }
+
+/**
+ * Today page top line: the next exam in 4–21 days ("DSA exam: in 6 days").
+ * Closer exams get the full card (ExamCountdown within 3) instead.
+ */
+export function ExamChip({ cardDays = 3 }: { cardDays?: number }) {
+  const s = useStore();
+  const { t } = useI18n();
+  const today = s.today();
+  const exams = useMemo(() => upcomingExams(s.items.values(), today, 21).filter((e) => e.inDays > cardDays), [s.version, today, cardDays]);
+  const first = exams[0];
+  if (!first) return null;
+  const more = exams.length - 1;
+  return (
+    <TodayChip
+      icon="cap"
+      tone={first.inDays <= 7 ? 'accent' : undefined}
+      href={`#${itemPath(first.exam.id)}`}
+      title={exams.map((e) => `${e.exam.title}: ${countdown(e.inDays, t)}`).join('\n')}
+    >
+      {t('today.chip.exam', { title: first.exam.title, when: countdown(first.inDays, t) })}
+      {more > 0 && ` +${more}`}
+    </TodayChip>
+  );
+}
+

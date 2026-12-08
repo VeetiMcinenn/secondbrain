@@ -15,6 +15,7 @@ import { QuickAddTask, TaskRow } from '../components/tasks.tsx';
 import { calendarEntries } from '../lib/calendar.ts';
 import { dayLabel } from '../lib/format.ts';
 import { AgendaRow } from './CalendarView.tsx';
+import { TodayChip } from './TodayView.tsx';
 
 export function journalFor(date: string): Item | undefined {
   return store.list((i) => i.type === 'journal' && i.start === date)[0];
@@ -127,24 +128,23 @@ export function JournalDay({ item }: { item: Item }) {
   );
 }
 
-/** On the Today page: today's note at a glance. */
-export function DailyNoteCard() {
+/** Today page top line: today's note (a dot once something is written). */
+export function DailyNoteChip() {
   const s = useStore();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const today = s.today();
   const note = journalFor(today);
-  const preview = (note?.body ?? '').replace(/[#*_>`[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const written = !!note?.body?.trim();
   return (
-    <button className="card daily-card" onClick={() => openJournal(today)} title="G J">
-      <Icon name="book" size={18} />
-      <span className="card-title">{t('daily.card')}</span>
-      <span className="muted daily-preview">{preview || t('daily.empty', { date: dayLabel(today, lang) })}</span>
-    </button>
+    <TodayChip icon="book" onClick={() => openJournal(today)} title={`${t('daily.card')} (G J)`}>
+      {t('daily.card')}
+      {written && <span className="today-chip-dot" aria-label={t('today.chip.written')} />}
+    </TodayChip>
   );
 }
 
-/** The weekly review nudge on the Today page, when it has been a week. */
-export function ReviewNudge() {
+/** Today page top line: the weekly review, when it has been a week. */
+export function ReviewChip() {
   const s = useStore();
   const { t } = useI18n();
   const today = s.today();
@@ -154,10 +154,8 @@ export function ReviewNudge() {
   const due = days === null ? weekday === 0 || weekday >= 5 : days >= 7;
   if (!due) return null;
   return (
-    <a className="card review-card" href="#/review" title="G R">
-      <Icon name="review" size={18} />
-      <span className="card-title">{t('review.dueCard')}</span>
-      <span className="muted">{days === null ? t('review.notYet') : t('review.daysAgo', { n: days })}</span>
-    </a>
+    <TodayChip icon="review" href="#/review" title={`${days === null ? t('review.notYet') : t('review.daysAgo', { n: days })} (G R)`}>
+      {t('review.dueCard')}
+    </TodayChip>
   );
 }
