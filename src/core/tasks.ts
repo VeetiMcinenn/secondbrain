@@ -71,6 +71,13 @@ export function planForDay(items: Iterable<Item>, today: string, days = 7, isTod
   return plan;
 }
 
+/** A task that belongs to another task (shown under it, not on its own in task lists). */
+export function isSubtask(item: Item, get: (id: string | null) => Item | undefined): boolean {
+  if (item.type !== 'task' || !item.parentId) return false;
+  const parent = get(item.parentId);
+  return !!parent && parent.type === 'task' && !parent.deletedAt;
+}
+
 /** All descendants of an item (children, grandchildren, ...). */
 export function descendants(id: string, childrenOf: (id: string) => Item[]): Item[] {
   const out: Item[] = [];

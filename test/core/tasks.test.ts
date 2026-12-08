@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseDateInput, parseTaskInput, parseTime } from '../../src/core/dateinput.ts';
 import { buildItem } from '../../src/core/items.ts';
-import { compareTasks, descendants, isOverdue, planForDay, priorityLabel, progress } from '../../src/core/tasks.ts';
+import { compareTasks, descendants, isOverdue, isSubtask, planForDay, priorityLabel, progress } from '../../src/core/tasks.ts';
 import type { Item, ItemInput } from '../../src/core/types.ts';
 
 const TODAY = '2026-12-07'; // a Monday
@@ -124,5 +124,23 @@ describe('projects', () => {
     assert.deepEqual(progress(desc), { done: 2, total: 3 });
     assert.equal(priorityLabel(3), 'P1');
     assert.equal(priorityLabel(0), '');
+  });
+});
+
+describe('subtasks', () => {
+  it('a task under another task is a subtask; under a project or course it is not', () => {
+    const make = (over: Partial<Item>): Item => ({ id: 'x', type: 'task', title: 'x', parentId: null, deletedAt: null, ...over }) as Item;
+    const items = new Map<string, Item>([
+      ['cv', make({ id: 'cv', title: 'Update CV' })],
+      ['proj', make({ id: 'proj', type: 'project', title: 'Internship' })],
+      ['gone', make({ id: 'gone', deletedAt: '2026-12-01T10:00:00Z' })],
+    ]);
+    const get = (id: string | null) => (id ? items.get(id) : undefined);
+    assert.equal(isSubtask(make({ parentId: 'cv' }), get), true);
+    assert.equal(isSubtask(make({ parentId: 'proj' }), get), false);
+    assert.equal(isSubtask(make({ parentId: null }), get), false);
+    assert.equal(isSubtask(make({ parentId: 'missing' }), get), false);
+    assert.equal(isSubtask(make({ parentId: 'gone' }), get), false, 'a trashed parent no longer hides it');
+    assert.equal(isSubtask(make({ type: 'note', parentId: 'cv' }), get), false);
   });
 });

@@ -1,6 +1,6 @@
 // Tasks: everything open, grouped by when it is due; plus waiting and done.
 import { useMemo, useState } from 'react';
-import { compareTasks, isOpen } from '../../core/tasks.ts';
+import { compareTasks, isOpen, isSubtask } from '../../core/tasks.ts';
 import { addDays, startOfWeek } from '../../core/time.ts';
 import type { Item } from '../../core/types.ts';
 import { useI18n, type MessageKey } from '../app/i18n.ts';
@@ -63,7 +63,8 @@ export function TasksView() {
       }
       return false;
     };
-    return s.list((i) => i.type === 'task' && inProject(i));
+    // Subtasks are counted on their task's row ("1/3 subtasks") instead of listed on their own.
+    return s.list((i) => i.type === 'task' && !isSubtask(i, (id) => s.get(id)) && inProject(i));
   }, [s.version, project]);
 
   const groups: Group[] = useMemo(() => {

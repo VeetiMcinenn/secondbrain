@@ -138,8 +138,8 @@ export function TaskRow({
           {task.status === 'doing' || task.status === 'waiting' ? <span className="status-chip">{t(`status.${task.status}` as MessageKey)}</span> : null}
           {task.rrule && <Icon name="repeat" size={12} />}
           {sub.total > 0 && (
-            <span className="muted">
-              <Icon name="task" size={12} /> {sub.done}/{sub.total}
+            <span className={`subtask-chip${sub.done === sub.total ? ' all-done' : ''}`} title={t('task.subtasks')}>
+              <Icon name="task" size={12} /> {t('task.subtaskProgress', { done: sub.done, total: sub.total })}
             </span>
           )}
           {parent && (
