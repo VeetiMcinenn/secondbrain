@@ -1,20 +1,22 @@
-// The morning briefing at the top of the Today page: the shape of the day
-// (what is on now, free time until the next event, tasks, holidays) next to
-// the weather, daylight and a few practical hints. The weather needs a place
-// (chosen here or in Settings); nothing is fetched before that.
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+// The Today page's top-line chips: what is on now or the free time before
+// the next event, a holiday, and the weather (click it for the hours, daylight
+// and tomorrow). The weather needs a place (chosen here or in Settings);
+// nothing is fetched before that.
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { shortEventTitle } from '../../core/commute.ts';
 import { holidayOn, nextHoliday } from '../../core/holidays.ts';
-import { planForDay } from '../../core/tasks.ts';
-import { addDays, msToLocal } from '../../core/time.ts';
+import { msToLocal } from '../../core/time.ts';
 import { condition, formatTemp, summarizeWeather, weatherEmoji, type Forecast, type WeatherHint } from '../../core/weather.ts';
 import { api } from '../app/api.ts';
 import { useNow } from '../app/hooks.ts';
 import { useI18n, type MessageKey } from '../app/i18n.ts';
 import { store, useStore } from '../app/store.ts';
 import { dayLabel, timeLabel, type Lang } from '../lib/format.ts';
-import { coversDay } from '../lib/calendar.ts';
-import { dayGlance, durationText, firstEvent, partOfDay } from '../lib/glance.ts';
+import { durationText } from '../lib/glance.ts';
+import { buildTimeline, nextUp } from '../lib/today.ts';
 import { useCalendarEntries } from '../views/CalendarView.tsx';
+import { TodayChip, useTodayOption } from '../views/TodayView.tsx';
+import { useCachedCommuteDay } from './commute.tsx';
 import { Icon } from './Icon.tsx';
 
 export interface Place {
@@ -79,76 +81,110 @@ function useWeather(place: Place | null): Report | null {
   return key && report && keyOf(report.place) === key ? report : null;
 }
 
-export function MorningBriefing() {
+/** Top line: what is on now, else when to leave or the free time before the next thing. */
+export function StatusChip() {
   const s = useStore();
-  const place = placeOf(s.settings.weatherPlace);
-  const showWeather = !!place || s.settings.weatherHidden !== true;
+  const { t, lang } = useI18n();
+  const now = useNow(30_000);
+  const today = s.today();
+  const nowLocal = msToLocal(now, s.tz);
+  const entries = useCalendarEntries(today, today);
+  const tripsOn = useTodayOption('opt:trips');
+  const commute = useCachedCommuteDay(tripsOn && s.commute.enabled ? today : null);
+  const up = useMemo(
+    () => nextUp(buildTimeline({ entries, trips: commute?.trips ?? [], date: today, nowLocal, free: false }), nowLocal),
+    [entries, commute, today, nowLocal],
+  );
+  if (!up) return null;
+  const href = `#/calendar/day/${today}`;
+  const row = up.row;
+  if (up.kind === 'now') {
+    if (row.kind !== 'entry') return null;
+    return (
+      <TodayChip icon="clock" tone="accent" href={href} title={row.entry.item.title}>
+        {t('today.chip.now', { title: shortEventTitle(row.entry.item.title), time: timeLabel(row.end, lang) })}
+      </TodayChip>
+    );
+  }
+  if (up.kind === 'leave' && row.kind === 'trip') {
+    const place = row.trip.to ? row.trip.to.name : t('commute.home');
+    const title = t('today.chip.leaveAt', { time: timeLabel(row.start, lang), place });
+    if (up.freeMinutes <= 90) {
+      return (
+        <TodayChip icon="bus" tone={up.freeMinutes <= 5 ? 'warn' : 'accent'} href={href} title={title}>
+          {up.freeMinutes <= 0 ? t('today.chip.leaveNow', { place }) : t('today.chip.leaveIn', { n: up.freeMinutes, place })}
+        </TodayChip>
+      );
+    }
+    return (
+      <TodayChip icon="clock" href={href} title={title}>
+        {t('today.chip.free', { time: timeLabel(row.start, lang) })}
+      </TodayChip>
+    );
+  }
+  if (row.kind !== 'entry') return null;
+  const full = `${timeLabel(row.start, lang)} ${row.entry.item.title}`;
   return (
-    <section className={`briefing${showWeather ? '' : ' no-weather'}`}>
-      <DayGlance />
-      {showWeather && (place ? <WeatherPanel place={place} /> : <WeatherSetup />)}
-    </section>
+    <TodayChip icon="clock" href={href} title={full}>
+      {up.freeMinutes >= 45
+        ? t('today.chip.free', { time: timeLabel(row.start, lang) })
+        : t('today.chip.next', { title: shortEventTitle(row.entry.item.title), time: timeLabel(row.start, lang) })}
+    </TodayChip>
   );
 }
 
-function DayGlance() {
+/** Top line: a public holiday today or in the coming week. */
+export function HolidayChip() {
+  const s = useStore();
+  const { t, lang } = useI18n();
+  const today = s.today();
+  const holiday = holidayOn(today);
+  const upcoming = holiday ? null : nextHoliday(today, 7);
+  if (holiday) return <TodayChip icon="flag">{t('briefing.holidayToday', { name: t(`holiday.${holiday}` as MessageKey) })}</TodayChip>;
+  if (!upcoming) return null;
+  return (
+    <TodayChip icon="flag" tone="muted">
+      {t('briefing.holidayNext', { name: t(`holiday.${upcoming.key}` as MessageKey), day: dayLabel(upcoming.date, lang, today) })}
+    </TodayChip>
+  );
+}
+
+/** Top line: the weather now (click for the hours, sun and tomorrow) and the most useful hint. */
+export function WeatherChip() {
   const s = useStore();
   const { t, lang } = useI18n();
   const now = useNow(60_000);
-  const today = s.today();
-  const nowLocal = msToLocal(now, s.tz);
-  const tomorrow = addDays(today, 1);
-  const entries = useCalendarEntries(today, tomorrow);
-  const g = useMemo(() => dayGlance(entries.filter((e) => coversDay(e, today)), today, nowLocal), [entries, today, nowLocal]);
-  const nextDay = useMemo(() => firstEvent(entries, tomorrow), [entries, tomorrow]);
-  const plan = useMemo(() => planForDay(s.items.values(), today, 0), [s.version, today]);
-  const tasks = plan.dueToday.length + plan.scheduledToday.length;
-  const holiday = holidayOn(today);
-  const upcoming = holiday ? null : nextHoliday(today, 7);
-  const where = (location: unknown) => (typeof location === 'string' && location ? ` · ${location}` : '');
-
-  let schedule: string;
-  if (g.now) schedule = t('briefing.now', { title: g.now.item.title, time: timeLabel(g.now.end, lang) }) + where(g.now.item.props?.location);
-  else if (g.next && (g.freeMinutes ?? 0) >= 45)
-    schedule =
-      t('briefing.freeUntil', { time: timeLabel(g.next.start, lang), duration: durationText(g.freeMinutes!, lang), title: g.next.item.title }) +
-      where(g.next.item.props?.location);
-  else if (g.next) schedule = t('briefing.next', { title: g.next.item.title, time: timeLabel(g.next.start, lang) }) + where(g.next.item.props?.location);
-  else schedule = g.count === 0 ? t('briefing.noEvents') : t('briefing.noMore');
-
-  // Once today's events are over, the useful thing is how tomorrow starts.
-  let tomorrowLine: string | null = null;
-  if (!g.now && !g.next) {
-    if (nextDay?.allDay) tomorrowLine = t('briefing.tomorrowAllDay', { title: nextDay.item.title });
-    else if (nextDay)
-      tomorrowLine = t('briefing.tomorrowFirst', { title: nextDay.item.title, time: timeLabel(nextDay.start, lang) }) + where(nextDay.item.props?.location);
-    else tomorrowLine = t('briefing.tomorrowFree');
+  const place = placeOf(s.settings.weatherPlace);
+  const report = useWeather(place);
+  if (!place) {
+    if (s.settings.weatherHidden === true) return null;
+    return (
+      <TodayChip emoji="🌤️" tone="muted" details={() => <WeatherSetup />}>
+        {t('today.chip.weatherSetup')}
+      </TodayChip>
+    );
   }
-
+  const w = report?.forecast ? summarizeWeather(report.forecast, msToLocal(now, s.tz)) : null;
+  const hint = w ? (w.hints.find((h) => WARN.has(h.key)) ?? w.hints.find((h) => h.key !== 'dry') ?? null) : null;
   return (
-    <div className="briefing-day">
-      <h3>{t(`briefing.${partOfDay(nowLocal)}` as MessageKey)}</h3>
-      <Line icon="calendar">{schedule}</Line>
-      {g.remaining >= 2 && g.lastEnd && <p className="briefing-sub">{t('briefing.eventsLeft', { n: g.remaining, time: timeLabel(g.lastEnd, lang) })}</p>}
-      {tomorrowLine && <p className="briefing-sub">{tomorrowLine}</p>}
-      <Line icon="task">
-        {tasks === 0 && plan.overdue.length === 0 ? t('briefing.noTasks') : t('briefing.tasks', { n: tasks })}
-        {plan.overdue.length > 0 && <span className="warn-text"> · {t('briefing.overdue', { n: plan.overdue.length })}</span>}
-      </Line>
-      {holiday && <Line icon="flag">{t('briefing.holidayToday', { name: t(`holiday.${holiday}` as MessageKey) })}</Line>}
-      {upcoming && (
-        <Line icon="flag">{t('briefing.holidayNext', { name: t(`holiday.${upcoming.key}` as MessageKey), day: dayLabel(upcoming.date, lang, today) })}</Line>
+    <>
+      <TodayChip
+        emoji={w ? weatherEmoji(w.now.code, w.now.isDay) : '🌡️'}
+        title={`${t('weather.title')} · ${place.name}`}
+        details={() => <WeatherPanel place={place} />}
+      >
+        {w
+          ? `${formatTemp(w.now.temp)} · ${t(`weather.c.${condition(w.now.code)}` as MessageKey)}`
+          : report?.error
+            ? t('weather.title')
+            : t('weather.loading')}
+      </TodayChip>
+      {hint && (
+        <TodayChip emoji={HINT_EMOJI[hint.key]} tone={WARN.has(hint.key) ? 'warn' : 'muted'}>
+          {hintText(hint, t, lang)}
+        </TodayChip>
       )}
-    </div>
-  );
-}
-
-function Line({ icon, children }: { icon: 'calendar' | 'task' | 'flag' | 'sun'; children: ReactNode }) {
-  return (
-    <p className="briefing-line">
-      <Icon name={icon} size={15} />
-      <span>{children}</span>
-    </p>
+    </>
   );
 }
 

@@ -666,12 +666,18 @@ export function AgendaRow({
   date,
   selected = false,
   past = false,
+  now = false,
+  extra,
   onSelect,
 }: {
   entry: CalEntry;
   date: string;
   selected?: boolean;
   past?: boolean;
+  /** Going on right now (the Today timeline). */
+  now?: boolean;
+  /** One more line under the title (the timeline's clash warning). */
+  extra?: React.ReactNode;
   onSelect?: () => void;
 }) {
   const s = useStore();
@@ -680,7 +686,7 @@ export function AgendaRow({
   const location = typeof entry.item.props.location === 'string' ? entry.item.props.location : '';
   return (
     <li
-      className={`row agenda-row kind-${entry.kind}${selected ? ' selected' : ''}${entry.done ? ' closed' : ''}${entry.ghost ? ' ghost' : ''}${past ? ' past' : ''}`}
+      className={`row agenda-row kind-${entry.kind}${selected ? ' selected' : ''}${entry.done ? ' closed' : ''}${entry.ghost ? ' ghost' : ''}${past ? ' past' : ''}${now ? ' now' : ''}`}
       style={{ '--c': colorOf(entry) } as CSSProperties}
       aria-selected={selected}
       onMouseEnter={onSelect}
@@ -714,36 +720,9 @@ export function AgendaRow({
             )}
           </div>
         )}
+        {extra && <div className="row-meta">{extra}</div>}
       </div>
     </li>
-  );
-}
-
-/** Today's events and reserved time, on the Today page. */
-export function TodayAgenda() {
-  const s = useStore();
-  const { t } = useI18n();
-  const today = s.today();
-  const now = useNow(60_000);
-  const all = useCalendarEntries(today, today);
-  const entries = useMemo(() => all.filter((e) => e.kind === 'event' || e.kind === 'block'), [all]);
-  if (entries.length === 0) return null;
-  const nowLocal = msToLocal(now, s.tz);
-  return (
-    <section className="panel today-agenda">
-      <h3>
-        <Icon name="calendar" size={14} /> {t('today.agenda')}
-        <span className="spacer" />
-        <a className="muted small" href={`#/calendar/day/${today}`}>
-          {t('nav.calendar')} →
-        </a>
-      </h3>
-      <ul className="rows compact">
-        {entries.map((e) => (
-          <AgendaRow key={e.uid} entry={e} date={today} past={!e.allDay && e.end <= nowLocal} />
-        ))}
-      </ul>
-    </section>
   );
 }
 

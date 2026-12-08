@@ -8,25 +8,25 @@ import { ChatView } from './components/chat.tsx';
 import { ChildTasksPanel, ProjectFields } from './components/tasks.tsx';
 import { EventFields, TaskAndRepeatFields } from './components/calendar-fields.tsx';
 import { startReminders } from './app/reminders.ts';
-import { CalendarView, TodayAgenda } from './views/CalendarView.tsx';
+import { CalendarView } from './views/CalendarView.tsx';
 import { useI18n } from './app/i18n.ts';
 import type { Item } from '../core/types.ts';
 import { DayPlanner } from './views/DayPlanner.tsx';
 import { SearchView } from './views/SearchView.tsx';
-import { DailyNoteCard, JournalDay, JournalRoute, openJournal, ReviewNudge } from './views/DailyNote.tsx';
+import { DailyNoteChip, JournalDay, JournalRoute, openJournal, ReviewChip } from './views/DailyNote.tsx';
 import { ReviewView } from './views/ReviewView.tsx';
 import { GraphView } from './views/GraphView.tsx';
 import { StudyView } from './views/StudyView.tsx';
-import { CourseEventKindField, CoursePanel, ExamCountdown, newCourse, newPeriod, PeriodFields, PeriodPanel } from './components/study.tsx';
+import { CourseEventKindField, CoursePanel, ExamChip, ExamCountdown, newCourse, newPeriod, PeriodFields, PeriodPanel } from './components/study.tsx';
 import { commandProviders } from './components/CommandPalette.tsx';
 import { store } from './app/store.ts';
 import { navigate } from './app/router.ts';
 import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
-import { todaySections, todayTop } from './views/TodayView.tsx';
-import { MorningBriefing } from './components/briefing.tsx';
+import { InboxChip, RecentlyEdited, todayChips, todayOptions, todaySections } from './views/TodayView.tsx';
+import { HolidayChip, StatusChip, WeatherChip } from './components/briefing.tsx';
 import { hueCommands } from './components/hue.tsx';
-import { CommuteCard } from './components/commute.tsx';
+import { TodayTimeline } from './components/timeline.tsx';
 import { LightsView } from './views/LightsView.tsx';
 
 function Subtasks({ item }: { item: Item }) {
@@ -50,14 +50,14 @@ typeFieldEditors.project = ProjectFields;
 itemPanels.task = Subtasks;
 itemPanels.project = ProjectTasks;
 itemPanels.course = ProjectTasks;
-todaySections.push({ key: 'planner', render: () => <DayPlanner /> });
+todaySections.push({ key: 'tasks', label: 'today.tasks', render: () => <DayPlanner /> });
 
 // ── Milestone 4: calendar, repeating events and tasks, reminders ─────
 NAV.splice(3, 0, { path: '/calendar', icon: 'calendar', label: 'nav.calendar', keys: 'G C' });
 routes.calendar = (route) => <CalendarView route={route} />;
 gotoKeys.c = '/calendar';
 typeFieldEditors.event = EventFields; // milestone 7 adds the course event kind below
-todaySections.unshift({ key: 'agenda', render: () => <TodayAgenda /> });
+todaySections.unshift({ key: 'timeline', label: 'today.agenda', render: () => <TodayTimeline /> });
 startReminders();
 
 // ── Milestone 5: search and the command palette ──────────────────────
@@ -71,8 +71,8 @@ routes.journal = (route) => <JournalRoute route={route} />;
 gotoKeys.r = '/review';
 gotoKeys.j = '/journal';
 typeFieldEditors.journal = JournalDay;
-todaySections.unshift({ key: 'review-nudge', render: () => <ReviewNudge /> });
-todaySections.splice(todaySections.findIndex((x) => x.key === 'planner'), 0, { key: 'daily-note', render: () => <DailyNoteCard /> });
+todayChips.push({ key: 'chip:daily', label: 'daily.card', render: () => <DailyNoteChip /> });
+todayChips.push({ key: 'chip:review', label: 'today.cz.review', render: () => <ReviewChip /> });
 commandProviders.push((_ctx, { t }, other) => [
   { id: 'daily-note', label: t('palette.daily'), keywords: [other.t('palette.daily'), 'journal', 'päiväkirja'], icon: 'book', keys: 'G J', run: () => openJournal(store.today()) },
 ]);
@@ -113,7 +113,8 @@ itemPanels.course = ({ item }) => (
   </>
 );
 itemPanels.period = PeriodPanel;
-todaySections.splice(todaySections.findIndex((x) => x.key === 'daily-note'), 0, { key: 'exams', render: () => <ExamCountdown /> });
+todaySections.push({ key: 'exams', label: 'today.cz.examCard', render: () => <ExamCountdown within={3} /> });
+todayChips.push({ key: 'chip:exams', label: 'today.cz.exams', render: () => <ExamChip cardDays={3} /> });
 commandProviders.push((_ctx, { t, typeName }, other) => [
   {
     id: 'new-course',
@@ -146,8 +147,10 @@ commandProviders.push((_ctx, { t }, other) =>
     : [],
 );
 
-// ── The morning briefing: the day at a glance and the weather ────────
-todayTop.push({ key: 'briefing', render: () => <MorningBriefing /> });
+// ── The Today page's top line: what is next, the weather, holidays ───
+todayChips.push({ key: 'chip:next', label: 'today.cz.next', render: () => <StatusChip /> });
+todayChips.push({ key: 'chip:weather', label: 'weather.title', render: () => <WeatherChip /> });
+todayChips.push({ key: 'chip:holiday', label: 'today.cz.holiday', render: () => <HolidayChip /> });
 
 // ── Philips Hue: control the lights ──────────────────────────────────
 NAV.push({ path: '/lights', icon: 'bulb', label: 'nav.lights', keys: 'G L', visible: () => store.hue.enabled });
@@ -156,4 +159,13 @@ gotoKeys.l = '/lights';
 commandProviders.push((_ctx, i18n, other) => hueCommands(i18n, other));
 
 // ── Commute (HSL): when to leave for the day's events ────────────────
-todayTop.splice(todayTop.findIndex((x) => x.key === 'briefing') + 1, 0, { key: 'commute', render: () => <CommuteCard /> });
+todayOptions.push({ key: 'opt:trips', label: 'today.cz.trips' });
+
+// ── Today page: inbox chip, recently edited (off by default), top-line order ──
+todayChips.push({ key: 'chip:inbox', label: 'today.inbox', render: () => <InboxChip /> });
+todaySections.push({ key: 'recent', label: 'today.recent', render: () => <RecentlyEdited />, defaultHidden: true });
+{
+  const order = ['chip:next', 'chip:weather', 'chip:exams', 'chip:holiday', 'chip:inbox', 'chip:daily', 'chip:review'];
+  const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+  todayChips.sort((a, b) => rank(a.key) - rank(b.key));
+}
