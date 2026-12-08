@@ -1,6 +1,7 @@
 // A made-up Hue Bridge (CLIP v2 resources) for the Hue tests and the fake
 // bridge used in browser checks. Shaped like a real bridge's answers.
 import type { HueResources } from '../src/core/hue.ts';
+import type { Requester } from '../src/server/hue.ts';
 
 export const id = (n: number) => `11111111-2222-4333-8444-${String(n).padStart(12, '0')}`;
 
@@ -116,5 +117,51 @@ export function hueFixture(): HueResources {
       { id: IDS.evening, metadata: { name: 'Iltavalo' }, group: { rid: IDS.home, rtype: 'zone' }, status: { active: 'inactive' }, type: 'scene' },
     ],
     bridge_home: [{ id: IDS.bridgeHome, children: [], services: [{ rid: IDS.gAll, rtype: 'grouped_light' }], type: 'bridge_home' }],
+  };
+}
+
+/** A bridge in memory: answers GETs from the fixture and applies PUTs to it. */
+interface Call {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  body?: any;
+}
+
+export function fakeBridge(key = 'test-key-not-real') {
+  const resources = hueFixture() as Record<string, any[]>;
+  const calls: Call[] = [];
+  let override: ((call: Call) => { status: number; text: string } | Error | null) | null = null;
+  const request: Requester = async (method, url, headers, body) => {
+    const call = { method, path: new URL(url).pathname, headers, body: body === undefined ? undefined : JSON.parse(body) };
+    calls.push(call);
+    const forced = override?.(call);
+    if (forced instanceof Error) throw forced;
+    if (forced) return forced;
+    if (headers['hue-application-key'] !== key) return { status: 403, text: JSON.stringify({ errors: [{ description: 'unauthorized user' }], data: [] }) };
+    const m = /^\/clip\/v2\/resource\/(\w+)(?:\/([\w-]+))?$/.exec(call.path);
+    if (!m) return { status: 404, text: '{}' };
+    const [, type, id] = m;
+    if (method === 'GET') return { status: 200, text: JSON.stringify({ errors: [], data: resources[type] ?? [] }) };
+    const target = resources[type]?.find((r) => r.id === id);
+    if (!target) return { status: 404, text: JSON.stringify({ errors: [{ description: 'Not Found' }], data: [] }) };
+    const b = call.body ?? {};
+    if (b.on) target.on = b.on;
+    if (b.dimming) target.dimming = { ...target.dimming, ...b.dimming };
+    if (b.color_temperature) target.color_temperature = { ...target.color_temperature, mirek: b.color_temperature.mirek, mirek_valid: true };
+    if (b.color) {
+      target.color = { ...target.color, xy: b.color.xy };
+      if (target.color_temperature) target.color_temperature.mirek_valid = false;
+    }
+    if (b.recall) target.status = { active: 'static' };
+    return { status: 200, text: JSON.stringify({ errors: [], data: [{ rid: id, rtype: type }] }) };
+  };
+  return {
+    request,
+    calls,
+    resources,
+    fail(fn: typeof override) {
+      override = fn;
+    },
   };
 }

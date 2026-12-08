@@ -9,10 +9,11 @@
 // servers (Ollama, LM Studio, llama.cpp) speak. With a local server nothing
 // leaves your computer.
 import { askPrompt, citedItems, keywords, linkPrompt, parseLinkSuggestions, summarizePrompt, unlinkUnknown, type LinkSuggestion, type Prompt } from '../core/assistant.ts';
-import { CHAT_TOOLS, chatSystemPrompt, historyForModel, linkify, type ChatMessage } from '../core/chat.ts';
+import { CHAT_TOOLS, chatSystemPrompt, historyForModel, LIGHT_TOOLS, linkify, type ChatMessage } from '../core/chat.ts';
 import { msToLocal } from '../core/time.ts';
 import { ChatTools } from './chat.ts';
 import type { ExternalOccurrence } from './subscriptions.ts';
+import type { HueService } from './hue.ts';
 import { occurrencesBetween } from '../core/recurrence.ts';
 import { addDays } from '../core/time.ts';
 import { isOpenTask, type Item } from '../core/types.ts';
@@ -91,11 +92,19 @@ export class Assistant {
   private readonly fetcher: typeof fetch;
   private readonly external: (from: string, to: string) => ExternalOccurrence[];
   private readonly clock: () => number;
+  private readonly hue: HueService | null;
 
   constructor(
     store: Store,
     config: AiConfig | null,
-    options: { fetch?: typeof fetch; problem?: string | null; external?: (from: string, to: string) => ExternalOccurrence[]; now?: () => number } = {},
+    options: {
+      fetch?: typeof fetch;
+      problem?: string | null;
+      external?: (from: string, to: string) => ExternalOccurrence[];
+      now?: () => number;
+      /** Lets the chat control the lights (only when Hue is set up). */
+      hue?: HueService | null;
+    } = {},
   ) {
     this.store = store;
     this.config = config;
@@ -103,6 +112,7 @@ export class Assistant {
     this.fetcher = options.fetch ?? ((input, init) => fetch(input, init));
     this.external = options.external ?? (() => []);
     this.clock = options.now ?? Date.now;
+    this.hue = options.hue?.info().enabled ? options.hue : null;
   }
 
   info(): AiInfo {
@@ -167,19 +177,21 @@ export class Assistant {
    */
   async chat(messages: ChatMessage[]): Promise<{ message: ChatMessage; steps: string[] }> {
     const config = this.requireConfig();
-    const tools = new ChatTools({ store: this.store, external: this.external });
+    const tools = new ChatTools({ store: this.store, external: this.external, hue: this.hue });
     const steps: string[] = [];
-    const system = chatSystemPrompt(msToLocal(this.clock(), this.store.tz), this.store.tz);
+    const lights = this.hue !== null;
+    const available = lights ? [...CHAT_TOOLS, ...LIGHT_TOOLS] : CHAT_TOOLS;
+    const system = chatSystemPrompt(msToLocal(this.clock(), this.store.tz), this.store.tz, { lights });
     const history = historyForModel(messages);
-    const run = (name: string, input: unknown): { content: string; error: boolean } => {
+    const run = async (name: string, input: unknown): Promise<{ content: string; error: boolean }> => {
       steps.push(name);
-      const { result, error } = tools.run(name, input);
+      const { result, error } = await tools.run(name, input);
       return { content: JSON.stringify(result), error };
     };
 
     if (config.provider === 'anthropic') {
       const convo: Record<string, unknown>[] = history.map((t) => ({ role: t.role, content: t.text }));
-      const toolSpecs = CHAT_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
+      const toolSpecs = available.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
       for (let round = 0; round < CHAT_ROUNDS; round++) {
         const data = await this.request({ model: config.model, max_tokens: 2000, system, tools: toolSpecs, messages: convo });
         const content = Array.isArray(data.content) ? (data.content as Record<string, any>[]) : [];
@@ -187,17 +199,17 @@ export class Assistant {
         const calls = content.filter((c) => c?.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string');
         if (calls.length === 0) break;
         convo.push({ role: 'assistant', content });
-        convo.push({
-          role: 'user',
-          content: calls.map((c) => {
-            const r = run(c.name, c.input);
-            return { type: 'tool_result', tool_use_id: c.id, content: r.content, ...(r.error ? { is_error: true } : {}) };
-          }),
-        });
+        const results = [];
+        // One at a time, in order: later calls may depend on earlier ones (create, then show).
+        for (const c of calls) {
+          const r = await run(c.name, c.input);
+          results.push({ type: 'tool_result', tool_use_id: c.id, content: r.content, ...(r.error ? { is_error: true } : {}) });
+        }
+        convo.push({ role: 'user', content: results });
       }
     } else {
       const convo: Record<string, unknown>[] = [{ role: 'system', content: system }, ...history.map((t) => ({ role: t.role, content: t.text }))];
-      const toolSpecs = CHAT_TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
+      const toolSpecs = available.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
       for (let round = 0; round < CHAT_ROUNDS; round++) {
         const data = await this.request({ model: config.model, messages: convo, tools: toolSpecs });
         const msg = (data?.choices?.[0]?.message ?? {}) as Record<string, any>;
@@ -213,7 +225,7 @@ export class Assistant {
             convo.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ error: 'arguments were not valid JSON' }) });
             continue;
           }
-          convo.push({ role: 'tool', tool_call_id: c.id, content: run(c.function.name, input).content });
+          convo.push({ role: 'tool', tool_call_id: c.id, content: (await run(c.function.name, input)).content });
         }
       }
     }

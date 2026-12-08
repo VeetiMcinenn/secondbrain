@@ -4,6 +4,8 @@ import type { ChatMessage } from '../../src/core/chat.ts';
 import { createApp } from '../../src/server/app.ts';
 import { Assistant, CHAT_ROUNDS, type AiConfig } from '../../src/server/ai.ts';
 import type { ExternalOccurrence } from '../../src/server/subscriptions.ts';
+import { HueService } from '../../src/server/hue.ts';
+import { fakeBridge, IDS } from '../hue-fixture.ts';
 import { openTestStore, type TestStore } from '../helpers.ts';
 
 const KEY = 'test-key-not-real';
@@ -48,8 +50,8 @@ describe('assistant chat', () => {
       throw err;
     }
   }) as typeof fetch;
-  const assistant = (config = ANTHROPIC) =>
-    new Assistant(t.store, config, { fetch: fakeFetch, now: () => NOW, external: (from, to) => (from <= '2026-12-09' && to >= '2026-12-09' ? [SISU] : []) });
+  const assistant = (config = ANTHROPIC, hue: HueService | null = null) =>
+    new Assistant(t.store, config, { fetch: fakeFetch, now: () => NOW, hue, external: (from, to) => (from <= '2026-12-09' && to >= '2026-12-09' ? [SISU] : []) });
   /** The JSON a tool returned to the model in the last call (Anthropic). */
   const toolResults = (call: Call) => call.body.messages.at(-1).content.map((c: any) => ({ ...JSON.parse(c.content), isError: c.is_error === true }));
 
@@ -111,7 +113,7 @@ describe('assistant chat', () => {
     assert.equal(text.text, 'A busy day: the essay is due at 23:59, and see Nonexistent note.');
 
     // The request: tools offered, the date in the system prompt, the key in the header only.
-    assert.deepEqual(calls[0].body.tools.map((x: any) => x.name), ['agenda', 'search', 'get_item', 'show_items', 'create_task', 'create_event', 'create_note']);
+    assert.deepEqual(calls[0].body.tools.map((x: any) => x.name), ['agenda', 'search', 'get_item', 'show_items', 'create_task', 'create_event', 'delete_item', 'create_note']);
     assert.match(calls[0].body.system, /Tuesday 2026-12-08 15:00/);
     assert.ok(!JSON.stringify(calls.map((c) => c.body)).includes(KEY));
   });
@@ -221,5 +223,122 @@ describe('assistant chat', () => {
     const body = (await res.json()) as { message: ChatMessage; steps: string[] };
     assert.deepEqual(body.message.parts, [{ kind: 'text', text: 'Hei!' }]);
     assert.equal(body.message.at, new Date(NOW).toISOString());
+  });
+  it('removes one occurrence of a repeating event, a whole item, and refuses subscribed events', async () => {
+    const gym = t.store.create({ type: 'event', title: 'Gym', start: '2026-12-01T17:00', end: '2026-12-01T18:00', rrule: 'FREQ=WEEKLY;BYDAY=TU,TH' });
+    const dentist = t.store.create({ type: 'event', title: 'Dentist', start: '2026-12-10T09:30', end: '2026-12-10T10:30' });
+    script = [
+      () => ({ content: [{ type: 'tool_use', id: 'a', name: 'agenda', input: { from: '2026-12-08', to: '2026-12-10' } }], stop_reason: 'tool_use' }),
+      (call) => {
+        const [agenda] = toolResults(call);
+        const ref = (title: string, start: string) => agenda.events.find((e: any) => e.title === title && e.start === start).ref;
+        return {
+          content: [
+            { type: 'tool_use', id: 'b', name: 'delete_item', input: { ref: ref('Gym', '2026-12-10T17:00') } },
+            { type: 'tool_use', id: 'c', name: 'delete_item', input: { ref: ref('Gym', '2026-12-10T17:00'), scope: 'this' } },
+            { type: 'tool_use', id: 'd', name: 'delete_item', input: { ref: ref('Dentist', '2026-12-10T09:30') } },
+            { type: 'tool_use', id: 'e', name: 'delete_item', input: { ref: ref('Ohjelmistotuotanto, Luennot', '2026-12-09T12:15') } },
+            { type: 'tool_use', id: 'f', name: 'delete_item', input: { ref: gym.id, scope: 'this' } },
+          ],
+          stop_reason: 'tool_use',
+        };
+      },
+      (call) => {
+        const [unscoped, one, whole, sisu, byId] = toolResults(call);
+        assert.match(unscoped.error, /repeats.*Ask the user/);
+        assert.deepEqual(one.removed, { title: 'Gym', occurrence: '2026-12-10T17:00', the_rest_of_the_series: 'kept' });
+        assert.equal(whole.removed.title, 'Dentist');
+        assert.match(sisu.error, /subscribed calendar Sisu.*read-only/);
+        assert.match(byId.error, /use the ref agenda returned/);
+        return { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
+      },
+    ];
+    const { message } = await assistant().chat([user('Remove Thursday gym and the dentist, and the Ohtu lecture')]);
+    assert.deepEqual(t.store.get(gym.id)!.exdates, ['2026-12-10T17:00']);
+    assert.equal(t.store.get(gym.id)!.deletedAt, null, 'the rest of the series stays');
+    assert.ok(t.store.get(dentist.id)!.deletedAt, 'in the trash');
+    assert.deepEqual(message.parts.slice(0, 2), [
+      { kind: 'deleted', id: gym.id, itemType: 'event', title: 'Gym', when: '2026-12-10T17:00', occurrence: '2026-12-10T17:00' },
+      { kind: 'deleted', id: dentist.id, itemType: 'event', title: 'Dentist', when: '2026-12-10T09:30 – 2026-12-10T10:30', occurrence: null },
+    ]);
+    // Restoring works the usual way.
+    t.store.restore(dentist.id);
+    assert.equal(t.store.get(dentist.id)!.deletedAt, null);
+  });
+
+  it('controls the lights: rooms, single lights, colours, scenes and all', async () => {
+    const bridge = fakeBridge();
+    const hue = new HueService({ base: 'https://192.168.0.83', key: KEY }, { request: bridge.request, now: () => NOW });
+    script = [
+      () => ({
+        content: [
+          { type: 'tool_use', id: 'a', name: 'set_lights', input: { target: 'työhuone', brightness: 40, white: 'warm' } },
+          { type: 'tool_use', id: 'b', name: 'set_lights', input: { target: 'Sohvan lamppu', color: 'sininen' } },
+          { type: 'tool_use', id: 'c', name: 'set_lights', input: { target: 'Kattovalo', color: 'red' } },
+          { type: 'tool_use', id: 'd', name: 'set_lights', input: { target: 'Keittiö', on: false } },
+          { type: 'tool_use', id: 'e', name: 'set_lights', input: { target: 'työpöydän spotti', on: false } },
+          { type: 'tool_use', id: 'f', name: 'light_scene', input: { scene: 'rentoutuminen' } },
+          { type: 'tool_use', id: 'g', name: 'set_lights', input: { target: 'all', on: false } },
+        ],
+        stop_reason: 'tool_use',
+      }),
+      (call) => {
+        const [office, couch, ceiling, kitchen, spots, scene, all] = toolResults(call);
+        assert.deepEqual(office.done, { target: 'Työhuone', kind: 'room', on: true, brightness: 40 });
+        assert.deepEqual(couch.done, { target: 'Sohvan lamppu', kind: 'light', on: true });
+        assert.match(ceiling.error, /Kattovalo cannot show colours/);
+        assert.match(kitchen.error, /No room, zone or light called "Keittiö". There are: .*Olohuone \(room\)/);
+        assert.match(spots.error, /matches several: Työpöydän spotti 1, Työpöydän spotti 2/);
+        assert.deepEqual(scene.done, { scene: 'Rentoutuminen', room: 'Olohuone' });
+        assert.equal(all.done.kind, 'all');
+        return { content: [{ type: 'text', text: 'Valot säädetty.' }], stop_reason: 'end_turn' };
+      },
+    ];
+    const { message } = await assistant(ANTHROPIC, hue).chat([user('Työhuoneeseen lämmin 40 %, sohvalle sininen, rentoutuminen olohuoneeseen ja sitten kaikki pois')]);
+
+    // What reached the bridge.
+    const puts = bridge.calls.filter((c) => c.method === 'PUT').map((c) => [c.path.split('/').slice(-2).join('/'), c.body]);
+    assert.deepEqual(puts[0], [`grouped_light/${IDS.gOffice}`, { dimming: { brightness: 40 }, color_temperature: { mirek: 454 }, on: { on: true } }]);
+    assert.equal(puts[1][0], `light/${IDS.couch}`);
+    assert.ok((puts[1][1] as any).color.xy.x < 0.2, 'blue');
+    assert.deepEqual(puts.slice(2).map((p) => p[0]), [`scene/${IDS.relax}`, `grouped_light/${IDS.gAll}`]);
+    assert.deepEqual(puts[3][1], { on: { on: false } });
+
+    // One card with every change, in order.
+    const card = message.parts[0];
+    assert.ok(card.kind === 'lights');
+    assert.deepEqual(card.changes.map((c) => [c.name, c.what, c.on, c.brightness, c.scene]), [
+      ['Työhuone', 'room', true, 40, null],
+      ['Sohvan lamppu', 'light', true, 60, null],
+      ['Olohuone', 'scene', true, null, 'Rentoutuminen'],
+      ['all', 'all', false, null, null],
+    ]);
+    assert.equal(card.changes[1].color, '#0a84ff');
+    // The model was told it can control lights.
+    assert.ok(calls[0].body.tools.some((x: any) => x.name === 'set_lights'));
+    assert.match(calls[0].body.system, /Philips Hue lights/);
+  });
+
+  it('offers no light tools without Hue, and passes bridge warnings on', async () => {
+    script = [() => ({ content: [{ type: 'text', text: 'Hi' }], stop_reason: 'end_turn' })];
+    await assistant().chat([user('Hi')]);
+    assert.ok(!calls[0].body.tools.some((x: any) => /light/.test(x.name)));
+    assert.doesNotMatch(calls[0].body.system, /Philips Hue/);
+
+    const bridge = fakeBridge();
+    // The bridge answers 207 when a bulb is unreachable (e.g. switched off at the wall).
+    bridge.fail((c) => (c.method === 'PUT' ? { status: 207, text: JSON.stringify({ errors: [{ description: 'device (Yöpöydän valo) is unreachable' }], data: [] }) } : null));
+    const hue = new HueService({ base: 'https://192.168.0.83', key: KEY }, { request: bridge.request, now: () => NOW });
+    calls = [];
+    script = [
+      () => ({ content: [{ type: 'tool_use', id: 'a', name: 'set_lights', input: { target: 'makuuhuone', on: true } }], stop_reason: 'tool_use' }),
+      (call) => {
+        assert.match(toolResults(call)[0].warnings[0], /unreachable/);
+        return { content: [{ type: 'text', text: 'The bedside lamp did not answer.' }], stop_reason: 'end_turn' };
+      },
+    ];
+    const { message } = await assistant(ANTHROPIC, hue).chat([user('Bedroom on')]);
+    const card = message.parts[0];
+    assert.ok(card.kind === 'lights' && /unreachable/.test(card.warnings[0]));
   });
 });

@@ -41,10 +41,14 @@ export function startServer(config: ServerConfig): { store: Store; close: () => 
   const subscriptions = new Subscriptions(store, { dataDir: config.dataDir });
   subscriptions.start();
   const aiConfig = aiConfigFromEnv(process.env);
-  const assistant = new Assistant(store, aiConfig.config, { problem: aiConfig.problem, external: (from, to) => subscriptions.occurrences(from, to) });
-  const weather = new WeatherService({ dataDir: config.dataDir, tz: config.tz });
   const hueConfig = hueConfigFromEnv(process.env);
   const hue = new HueService(hueConfig.config, { problem: hueConfig.problem });
+  const assistant = new Assistant(store, aiConfig.config, {
+    problem: aiConfig.problem,
+    external: (from, to) => subscriptions.occurrences(from, to),
+    hue,
+  });
+  const weather = new WeatherService({ dataDir: config.dataDir, tz: config.tz });
   const commute = new CommuteService(commuteConfigFromEnv(process.env), { dataDir: config.dataDir, tz: config.tz });
   const remoteEnv = remoteConfigFromEnv(process.env, config.port);
   const remote = new RemoteAccess(remoteEnv.config, { problem: remoteEnv.problem });
