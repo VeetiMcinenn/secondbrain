@@ -92,6 +92,12 @@ function displayName(location: string, found: CommutePlace): string {
   return first && first.length <= 48 ? first : found.name;
 }
 
+/** An event's own coordinates, named by the first part of its place text. */
+function exactPlace(location: string, point: Point): CommutePlace {
+  const first = location.split(/\r?\n|\\n/)[0].trim();
+  return { lat: point.lat, lon: point.lon, name: first.split(',')[0].trim() || first, label: first };
+}
+
 export class CommuteService {
   private readonly config: CommuteConfig | null;
   private readonly file: string;
@@ -127,9 +133,10 @@ export class CommuteService {
   /** The trips a day's events need, planned. Failures are reported in `error`; older plans are kept. */
   async day(date: string, events: CommuteEvent[], home: CommuteHome, margin: number): Promise<CommuteDay> {
     const failures: string[] = [];
-    const located = events.filter((e) => !isRemoteLocation(e.location));
+    // A place picked from the suggestions has exact coordinates: no search needed.
+    const located = events.filter((e) => e.point || !isRemoteLocation(e.location));
     const places = new Map<string, CommutePlace | null | undefined>();
-    for (const location of new Set(located.map((e) => e.location))) {
+    for (const location of new Set(located.filter((e) => !e.point).map((e) => e.location))) {
       try {
         places.set(location, await this.findPlace(location, home));
       } catch (err) {
@@ -141,7 +148,7 @@ export class CommuteService {
     const unplaced: CommuteEvent[] = [];
     const atStart: CommuteEvent[] = [];
     for (const e of located) {
-      const place = places.get(e.location);
+      const place = e.point ? exactPlace(e.location, e.point) : places.get(e.location);
       if (place) {
         stops.push({ ...e, place: { ...place, name: displayName(e.location, place) } });
         if (distanceMeters(place, home) <= AT_HOME_M) atStart.push(e);
