@@ -1,6 +1,6 @@
 // The optional AI assistant in the interface: a panel on item pages
-// (summarize, suggest links), the Ask page (questions over your own data)
-// and its status in Settings. Everything here is hidden while the assistant
+// (summarize, suggest links) and its status in Settings (the chat is in
+// chat.tsx). Everything here is hidden while the assistant
 // is off; nothing is sent until a button is pressed.
 import { useState } from 'react';
 import type { Item } from '../../core/types.ts';
@@ -19,15 +19,8 @@ interface Suggestion {
   reason: string;
 }
 
-interface Answer {
-  question: string;
-  answer: string;
-  sources: { id: string; title: string; type: string }[];
-  searched: number;
-}
-
 /** "Sends this to api.anthropic.com" / "Runs on this computer". */
-function PrivacyNote({ text }: { text: 'ai.sendsNote' | 'ai.sendsQuestion' }) {
+function PrivacyNote({ text }: { text: 'ai.sendsNote' }) {
   const { t } = useI18n();
   const ai = useStore().ai;
   return <p className="muted small ai-privacy">{ai.local ? t('ai.local', { host: ai.host ?? '' }) : t(text, { host: ai.host ?? '' })}</p>;
@@ -133,96 +126,6 @@ export function AssistantPanel({ item }: { item: Item }) {
         </div>
       )}
     </section>
-  );
-}
-
-/** #/ask: questions over your own notes, tasks and calendar. */
-export function AskView() {
-  const { t } = useI18n();
-  const s = useStore();
-  const [question, setQuestion] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [answers, setAnswers] = useState<Answer[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  if (!s.ai.enabled) {
-    return (
-      <div className="view narrow ask-page">
-        <header className="view-header">
-          <h1>{t('ai.askTitle')}</h1>
-        </header>
-        <AiStatus />
-      </div>
-    );
-  }
-
-  const ask = async () => {
-    const q = question.trim();
-    if (!q || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api<Omit<Answer, 'question'>>('POST', '/api/ai/ask', { question: q });
-      setAnswers((prev) => [{ question: q, ...res }, ...prev]);
-      setQuestion('');
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="view narrow ask-page">
-      <header className="view-header">
-        <h1>{t('ai.askTitle')}</h1>
-      </header>
-      <form
-        className="ask-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask();
-        }}
-      >
-        <textarea
-          autoFocus
-          rows={2}
-          value={question}
-          placeholder={t('ai.askPlaceholder')}
-          aria-label={t('ai.askTitle')}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void ask();
-            }
-          }}
-        />
-        <button className="button" disabled={busy || !question.trim()}>
-          <Icon name="sparkle" size={14} /> {busy ? t('ai.thinking') : t('ai.ask')}
-        </button>
-      </form>
-      <PrivacyNote text="ai.sendsQuestion" />
-      {error && <p className="warn-text">{error}</p>}
-      {answers.length === 0 && !busy && <p className="muted ask-examples">{t('ai.examples')}</p>}
-      {answers.map((a, i) => (
-        <section key={answers.length - i} className="panel ask-answer">
-          <h3>{a.question}</h3>
-          <MarkdownView body={a.answer} />
-          {a.sources.length > 0 && (
-            <div className="ask-sources">
-              <span className="muted small">{t('ai.sources')}</span>
-              {a.sources.map((src) => (
-                <a key={src.id} className="chip" href={`#${itemPath(src.id)}`}>
-                  <Icon name={src.type as 'note'} size={12} /> {s.get(src.id)?.title ?? src.title}
-                </a>
-              ))}
-            </div>
-          )}
-          {a.sources.length === 0 && <p className="muted small">{t('ai.searched', { n: a.searched })}</p>}
-        </section>
-      ))}
-    </div>
   );
 }
 
