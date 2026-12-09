@@ -414,6 +414,13 @@ Your data stays on the laptop.
    *Share → Add to Home Screen* makes it open like an app (sign in once more
    there: a home-screen app keeps its own sign-in).
 
+**On the phone:** a bar at the top holds the menu (☰), search and quick
+capture. Tap outside the menu (or go anywhere) to close it. Lists wrap long
+titles to two lines and put row buttons under the title; the calendar month
+shows coloured dots (tap a day to open it); keyboard hints are hidden on touch
+screens; and fields use 16 px text, so iPhone does not zoom in when you tap
+one.
+
 **How it is protected:**
 
 - Tailscale forwards the address to a second, phone-only port
