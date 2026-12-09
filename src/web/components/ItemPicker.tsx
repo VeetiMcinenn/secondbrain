@@ -7,7 +7,7 @@ import { useStore } from '../app/store.ts';
 import { itemLabel } from '../lib/format.ts';
 import { fuzzyRank } from '../lib/fuzzy.ts';
 import { Icon, TYPE_ICON } from './Icon.tsx';
-import { Modal } from './ui.tsx';
+import { canHover, Modal } from './ui.tsx';
 
 export type Pick = { item: Item } | { create: string };
 
@@ -83,7 +83,7 @@ export function ItemPicker({
               role="option"
               aria-selected={i === index}
               className={i === index ? 'selected' : ''}
-              onMouseEnter={() => setIndex(i)}
+              onMouseEnter={canHover ? () => setIndex(i) : undefined}
               onMouseDown={(e) => {
                 e.preventDefault();
                 choose(i);
@@ -99,7 +99,7 @@ export function ItemPicker({
               role="option"
               aria-selected={index === results.length}
               className={index === results.length ? 'selected create' : 'create'}
-              onMouseEnter={() => setIndex(results.length)}
+              onMouseEnter={canHover ? () => setIndex(results.length) : undefined}
               onMouseDown={(e) => {
                 e.preventDefault();
                 choose(results.length);

@@ -121,7 +121,7 @@ export function ItemRow({
       ref={ref}
       className={`row${selected ? ' selected' : ''}`}
       aria-selected={selected}
-      onMouseEnter={onSelect}
+      onMouseEnter={canHover ? onSelect : undefined}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a, input')) return;
         navigate(itemPath(item.id));
@@ -155,6 +155,14 @@ export function TagChips({ tags }: { tags: string[] }) {
     </span>
   );
 }
+
+/**
+ * True on devices with a real pointer that hovers. On a touch screen a
+ * mouseenter handler that changes the row makes iOS treat the first tap as a
+ * hover (it selects the row, and opening it takes a second tap), so lists
+ * select rows on hover only where this is true.
+ */
+export const canHover = typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches;
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd>{children}</kbd>;

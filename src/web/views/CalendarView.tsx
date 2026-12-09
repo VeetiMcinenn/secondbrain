@@ -13,7 +13,7 @@ import { DateInput } from '../components/DateInput.tsx';
 import { PlaceInput, placeProps, type PlaceValue } from '../components/place.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { DueChip, PriorityFlag, TaskCheckbox, useComplete } from '../components/tasks.tsx';
-import { EmptyState, Modal } from '../components/ui.tsx';
+import { canHover, EmptyState, Modal } from '../components/ui.tsx';
 import { openExternal, useExternalEntries } from '../components/external.tsx';
 import { PALETTE } from '../lib/colors.ts';
 import {
@@ -193,7 +193,7 @@ export function CalendarView({ route }: { route: Route }) {
           <TaskTray from={from} to={to} />
         </div>
       )}
-      <p className="help">{t('calendar.keys')}</p>
+      <p className="help calendar-keys">{t('calendar.keys')}</p>
       {creating && <NewEventDialog start={creating} onClose={() => setCreating(null)} />}
       {asking && (
         <ScopeDialog
@@ -689,7 +689,7 @@ export function AgendaRow({
       className={`row agenda-row kind-${entry.kind}${selected ? ' selected' : ''}${entry.done ? ' closed' : ''}${entry.ghost ? ' ghost' : ''}${past ? ' past' : ''}${now ? ' now' : ''}`}
       style={{ '--c': colorOf(entry) } as CSSProperties}
       aria-selected={selected}
-      onMouseEnter={onSelect}
+      onMouseEnter={canHover ? onSelect : undefined}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a')) return;
         openEntry(entry);

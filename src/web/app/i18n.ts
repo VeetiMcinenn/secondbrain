@@ -26,6 +26,7 @@ const en = {
   'capture.title': 'Quick capture',
   'capture.placeholder': 'What’s on your mind? The first line becomes the title; #tags work.',
   'capture.hint': 'Enter saves · Shift+Enter new line · Esc closes',
+  'capture.save': 'Save',
   'capture.saved': 'Captured to the inbox',
   'capture.savedShort': 'Saved ✓',
   'capture.windowHint': 'Saved items land in the inbox. Esc closes this window.',
@@ -690,6 +691,9 @@ const en = {
   'today.chip.leaveIn': "Leave in {n} min → {place}",
   'today.chip.leaveNow': "Leave now → {place}",
   'today.chip.leaveAt': "Leave at {time} for {place}",
+  'nav.menu': "Menu",
+  'nav.main': "Main",
+  'item.title': "Title",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -716,6 +720,7 @@ const fi: Record<MessageKey, string> = {
   'capture.title': 'Pikakirjaus',
   'capture.placeholder': 'Mitä mielessä? Ensimmäinen rivi on otsikko; #tunnisteet toimivat.',
   'capture.hint': 'Enter tallentaa · Shift+Enter uusi rivi · Esc sulkee',
+  'capture.save': 'Tallenna',
   'capture.saved': 'Tallennettu saapuneisiin',
   'capture.savedShort': 'Tallennettu ✓',
   'capture.windowHint': 'Kirjaukset menevät saapuneisiin. Esc sulkee ikkunan.',
@@ -1380,6 +1385,9 @@ const fi: Record<MessageKey, string> = {
   'today.chip.leaveIn': "Lähde {n} min päästä → {place}",
   'today.chip.leaveNow': "Lähde nyt → {place}",
   'today.chip.leaveAt': "Lähde klo {time}: {place}",
+  'nav.menu': "Valikko",
+  'nav.main': "Päävalikko",
+  'item.title': "Otsikko",
 };
 
 const TYPE_NAMES: Record<Lang, Record<ItemType, [string, string]>> = {

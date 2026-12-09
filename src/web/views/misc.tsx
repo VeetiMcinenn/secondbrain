@@ -63,7 +63,7 @@ export function SettingsView() {
         </div>
         <NotificationSetting />
       </section>
-      <section className="panel">
+      <section className="panel shortcuts-panel">
         <h3>{t('settings.shortcuts')}</h3>
         <ShortcutList />
       </section>
