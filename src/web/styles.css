@@ -60,6 +60,10 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 html,
 body {
   margin: 0;
@@ -304,8 +308,46 @@ code {
   text-decoration: none;
 }
 
-.menu-button.icon-button {
+/* Phone: a top bar with the menu, search and capture (hidden on wide screens). */
+.phone-bar {
   display: none;
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  align-items: center;
+  gap: 4px;
+  padding: calc(6px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.phone-bar .icon-button {
+  width: 40px;
+  height: 40px;
+}
+.phone-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-weight: 650;
+}
+.phone-brand:hover {
+  text-decoration: none;
+}
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: rgba(0, 0, 0, 0.45);
+  animation: fade-in 0.15s ease;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+body.menu-open {
+  overflow: hidden;
 }
 
 /* ── Buttons and inputs ──────────────────────────────────────────── */
@@ -599,10 +641,17 @@ textarea::placeholder {
   border-color: var(--border);
 }
 
-input.item-title,
+select {
+  max-width: 100%;
+}
+
+.item-title,
 .journal-title {
+  display: block;
   width: 100%;
   border: 0;
+  color: inherit;
+  font-family: inherit;
   background: transparent;
   font-size: 30px;
   line-height: 1.25;
@@ -612,7 +661,12 @@ input.item-title,
   margin: 0 0 8px;
   outline: none;
 }
-input.item-title:focus-visible {
+textarea.item-title {
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.item-title:focus-visible {
   outline: none;
   box-shadow: 0 2px 0 var(--accent);
   border-radius: 0;
@@ -1008,6 +1062,15 @@ li.create .picker-label {
   font-size: 12.5px;
   margin-top: 6px;
 }
+.capture-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.capture-foot .button {
+  margin: 6px 0 0 auto;
+}
 .capture-page {
   min-height: 100vh;
   display: flex;
@@ -1133,17 +1196,21 @@ input.picker-input {
   .sidebar.open {
     transform: none;
   }
-  .menu-button.icon-button {
-    display: inline-flex;
-    position: fixed;
-    top: 10px;
-    left: 10px;
-    z-index: 80;
-    background: var(--surface);
-    border: 1px solid var(--border);
+  .sidebar {
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .app {
+    grid-template-rows: auto 1fr;
+  }
+  .phone-bar {
+    display: flex;
   }
   .main {
-    padding-top: 56px;
+    padding-top: 18px;
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
   .item-title {
     font-size: 24px;
@@ -3930,6 +3997,156 @@ button.today-chip:hover,
   }
   .timeline-free-text {
     padding-left: 0;
+  }
+}
+
+/* ── Phone fixes ─────────────────────────────────────────────────── */
+
+/* iOS zooms into any field under 16px when it is tapped, and stays zoomed.
+   Fields that inherit or set a smaller size get 16px; bigger ones keep theirs. */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  .filter-input,
+  .filter-select,
+  .add-select,
+  .status-select,
+  .inline-select,
+  .link-type-input,
+  .editor-input,
+  .ask-form textarea,
+  .chat-composer textarea,
+  .prop-place input,
+  .exam-dialog .field input,
+  .exam-dialog .field select {
+    font-size: 16px;
+  }
+  /* Keyboard help means nothing without a keyboard. */
+  .help:has(kbd),
+  .calendar-keys,
+  .shortcuts-panel,
+  .sidebar kbd,
+  .picker-list kbd,
+  .capture-hint,
+  .palette-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  /* The item toolbar wraps instead of pushing Delete off the screen. */
+  .item-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  /* Row buttons (inbox, review, trash) go under the title instead of squeezing it. */
+  .row:has(> .row-actions) {
+    flex-wrap: wrap;
+  }
+  .row > .row-actions {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    padding-left: 30px;
+  }
+  /* Titles in lists wrap to two lines rather than end in "…" after a few words. */
+  .rows:not(.timeline) .row-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
+  .rows .row-meta {
+    flex-wrap: wrap;
+    white-space: normal;
+    row-gap: 2px;
+  }
+  .rows .row-meta > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Calendar week: the weekday over the date, so seven columns fit. */
+  .cal-dayhead {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 0;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .cal-dayhead b {
+    font-size: 12.5px;
+  }
+  /* Calendar month: coloured dots, and a tap opens the day. */
+  .cal-cell {
+    position: relative;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    gap: 3px;
+    padding: 2px 3px;
+  }
+  .cal-cell .cal-daynum {
+    flex: 1 0 100%;
+  }
+  .cal-cell .cal-daynum::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .cal-cell .cal-chip {
+    pointer-events: none;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+    background: none;
+    border: 0;
+  }
+  .cal-cell .cal-chip > * {
+    display: none;
+  }
+  .cal-cell .cal-chip::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--c, var(--muted));
+  }
+  .cal-cell .cal-chip.kind-deadline::before {
+    background: var(--warn);
+  }
+  .cal-cell .cal-chip.done::before {
+    opacity: 0.4;
+  }
+  .cal-cell .cal-more {
+    display: none;
+  }
+  .cal-month-head span {
+    padding: 6px 2px;
+    text-align: center;
+  }
+
+  /* Lights: sliders get their own line so names fit. */
+  .light-group-head .brightness-slider {
+    order: 5;
+    flex: 1 0 100%;
+    width: auto;
+  }
+  .light-line {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .light-line .brightness-slider {
+    order: 5;
+    flex: 1 0 calc(100% - 28px);
+    margin-left: 28px;
+    width: auto;
+  }
+  .light-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

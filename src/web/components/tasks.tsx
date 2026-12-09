@@ -14,7 +14,7 @@ import { dueLabel, itemLabel, timeLabel } from '../lib/format.ts';
 import { DateInput } from './DateInput.tsx';
 import { Icon, TYPE_ICON } from './Icon.tsx';
 import { ItemPicker } from './ItemPicker.tsx';
-import { Modal } from './ui.tsx';
+import { canHover, Modal } from './ui.tsx';
 
 export function DueChip({ task }: { task: Item }) {
   const s = useStore();
@@ -114,7 +114,7 @@ export function TaskRow({
     <li
       className={`row task-row${selected ? ' selected' : ''}${isOpen(task) ? '' : ' closed'}`}
       aria-selected={selected}
-      onMouseEnter={onSelect}
+      onMouseEnter={canHover ? onSelect : undefined}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a, input')) return;
         navigate(itemPath(task.id));

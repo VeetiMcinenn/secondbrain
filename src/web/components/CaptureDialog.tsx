@@ -33,7 +33,12 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
             }
           }}
         />
-        <div className="capture-hint">{t('capture.hint')}</div>
+        <div className="capture-foot">
+          <div className="capture-hint">{t('capture.hint')}</div>
+          <button type="button" className="button primary small" disabled={!text.trim()} onClick={save}>
+            {t('capture.save')}
+          </button>
+        </div>
       </div>
     </Modal>
   );

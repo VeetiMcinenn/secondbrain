@@ -10,7 +10,7 @@ import { isPlainKey, moveSelection, useKeydown } from '../app/keys.ts';
 import { itemPath, navigate, type Route } from '../app/router.ts';
 import { useStore } from '../app/store.ts';
 import { Icon, TYPE_ICON } from '../components/Icon.tsx';
-import { EmptyState, Kbd } from '../components/ui.tsx';
+import { canHover, EmptyState, Kbd } from '../components/ui.tsx';
 import { dayLabel, dueLabel, itemLabel, timeLabel } from '../lib/format.ts';
 import { highlightTerms, snippetSegments, type Segment } from '../lib/highlight.ts';
 import { filterValues, setFilter, toggleFilter } from '../lib/query-edit.ts';
@@ -250,7 +250,7 @@ export function SearchView({ route }: { route: Route }) {
               <li
                 className={`row search-hit${i === index ? ' selected' : ''}`}
                 aria-selected={i === index}
-                onMouseEnter={() => setIndex(i)}
+                onMouseEnter={canHover ? () => setIndex(i) : undefined}
                 onClick={() => open(i)}
               >
                 <Icon name={TYPE_ICON[item.type]} className="row-icon" />
@@ -315,7 +315,7 @@ export function SearchView({ route }: { route: Route }) {
         </table>
         <p className="muted">{t('search.help.lang')}</p>
         <p className="muted">{t('search.help.compound')}</p>
-        <p className="muted">
+        <p className="muted help">
           <Kbd>/</Kbd> {t('shortcuts.search')} · <Kbd>Ctrl</Kbd>+<Kbd>K</Kbd> {t('shortcuts.palette')}
         </p>
       </details>

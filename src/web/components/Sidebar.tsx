@@ -1,5 +1,5 @@
 // Navigation. Each view is one click (or one shortcut) away.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useI18n, type MessageKey } from '../app/i18n.ts';
 import { useRoute } from '../app/router.ts';
 import { useStore } from '../app/store.ts';
@@ -31,12 +31,51 @@ export function Sidebar({ onCapture, onPalette }: { onCapture: () => void; onPal
   const tags = [...s.tagCounts].sort((a, b) => b[1] - a[1]).slice(0, 12);
   const active = (path: string) => (path === '/' ? route.path === '/' : route.path === path || route.path.startsWith(path + '/'));
 
+  // The phone menu closes on navigation (also back and forward) and on Esc,
+  // and the page under it does not scroll while it is open.
+  useEffect(() => {
+    setOpen(false);
+  }, [route.path]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('menu-open');
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('menu-open');
+    };
+  }, [open]);
+
   return (
     <>
-      <button className="menu-button icon-button" aria-label="Menu" onClick={() => setOpen((v) => !v)}>
-        <Icon name="more" size={18} />
-      </button>
-      <nav className={`sidebar${open ? ' open' : ''}`} aria-label="Main" onClick={() => setOpen(false)}>
+      <header className="phone-bar">
+        <button
+          type="button"
+          className="menu-button icon-button"
+          aria-label={t('nav.menu')}
+          aria-expanded={open}
+          aria-controls="main-nav"
+          onClick={() => setOpen((v) => !v)}
+        >
+          <Icon name="menu" size={18} />
+        </button>
+        <a className="phone-brand" href="#/">
+          <span className="brand-mark" aria-hidden="true" />
+          {t('app.name')}
+        </a>
+        <span className="spacer" />
+        <button type="button" className="icon-button" aria-label={t('palette.open')} onClick={onPalette}>
+          <Icon name="search" size={18} />
+        </button>
+        <button type="button" className="icon-button" aria-label={t('nav.capture')} onClick={onCapture}>
+          <Icon name="zap" size={18} />
+        </button>
+      </header>
+      {open && <div className="sidebar-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />}
+      <nav id="main-nav" className={`sidebar${open ? ' open' : ''}`} aria-label={t('nav.main')} onClick={() => setOpen(false)}>
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
           {t('app.name')}

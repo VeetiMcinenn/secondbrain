@@ -10,7 +10,7 @@ import { store, useStore } from '../app/store.ts';
 import { Icon } from '../components/Icon.tsx';
 import { statusLabel } from '../components/ItemView.tsx';
 import { DueText } from '../components/tasks.tsx';
-import { EmptyState } from '../components/ui.tsx';
+import { canHover, EmptyState } from '../components/ui.tsx';
 
 export function ProjectsView() {
   const s = useStore();
@@ -87,7 +87,7 @@ function ProjectCard({
   return (
     <li
       className={`project-card${selected ? ' selected' : ''} status-${project.status}`}
-      onMouseEnter={onSelect}
+      onMouseEnter={canHover ? onSelect : undefined}
       onClick={() => navigate(itemPath(project.id))}
       ref={(el) => {
         if (selected) el?.scrollIntoView({ block: 'nearest' });

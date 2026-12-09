@@ -1,6 +1,6 @@
 // The page for a single item: title, type, fields, markdown body with links,
 // typed links, children and backlinks. Everything saves automatically.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ITEM_TYPES, statusesFor, type Item, type ItemType, type Link } from '../../core/types.ts';
 import { api } from '../app/api.ts';
 import { useDebounced, useNow } from '../app/hooks.ts';
@@ -206,16 +206,15 @@ function ItemPage({ item }: { item: Item }) {
       {item.type === 'journal' && item.start ? (
         <h1 className="item-title journal-title">{longDate(item.start, lang)}</h1>
       ) : (
-      <input
-        className="item-title"
+      <TitleField
         value={title}
-        aria-label="Title"
+        label={t('item.title')}
         autoFocus={untitledNew}
         onFocus={(e) => untitledNew && title === item.title && e.target.select()}
         placeholder={t('item.untitled')}
         readOnly={item.type === 'journal'}
-        onChange={(e) => {
-          setTitle(e.target.value);
+        onChange={(value) => {
+          setTitle(value);
           saveTitle.schedule();
         }}
         onBlur={saveTitle.flush}
@@ -534,3 +533,52 @@ export function statusLabel(status: string, lang: 'en' | 'fi'): string {
 export function openItem(id: string): void {
   navigate(itemPath(id));
 }
+
+/**
+ * The title as a one-line field that wraps: a textarea that grows with its
+ * text, so a long title shows whole (also on a phone) instead of being cut
+ * off. Enter does not add a line, and pasted line breaks become spaces.
+ */
+function TitleField({
+  value,
+  label,
+  onChange,
+  ...rest
+}: {
+  value: string;
+  label: string;
+  onChange: (value: string) => void;
+  autoFocus?: boolean;
+  placeholder?: string;
+  readOnly?: boolean;
+  onFocus?: (e: FocusEvent<HTMLTextAreaElement>) => void;
+  onBlur?: () => void;
+  onKeyDown?: (e: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  };
+  useLayoutEffect(fit, [value]);
+  useEffect(() => {
+    window.addEventListener('resize', fit);
+    return () => {
+      window.removeEventListener('resize', fit);
+    };
+  }, []);
+  return (
+    <textarea
+      ref={ref}
+      className="item-title"
+      rows={1}
+      value={value}
+      aria-label={label}
+      onChange={(e) => onChange(e.target.value.replace(/\s*\n\s*/g, ' '))}
+      {...rest}
+    />
+  );
+}
+
