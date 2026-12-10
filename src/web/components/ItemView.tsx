@@ -217,7 +217,11 @@ function ItemPage({ item }: { item: Item }) {
           setTitle(value);
           saveTitle.schedule();
         }}
-        onBlur={saveTitle.flush}
+        onBlur={() => {
+          saveTitle.flush();
+          // An empty title is never saved: show the saved one again.
+          if (!title.trim()) setTitle(item.title);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
