@@ -2,6 +2,10 @@
 // the definitions). Reading tools answer the model; show_items and the
 // create_* tools also add cards to the reply the user sees. Everything a tool
 // returned gets a short ref (r1, r2…) so the model can show or link it.
+// delete_item, set_lights and light_scene change nothing themselves: they add
+// a Confirm card, and the browser makes the change through the usual API when
+// the user presses it (tool results can carry text from notes and subscribed
+// calendars, which must not be able to act on their own).
 import {
   eventInput,
   noteInput,
@@ -10,10 +14,11 @@ import {
   whenText,
   type ChatEntry,
   type ChatPart,
+  type ConfirmAction,
   type LightChange,
 } from '../core/chat.ts';
 import { fold } from '../core/commute.ts';
-import { hexToXy, HueCommandError, mirekToHex, type HueGroup, type HueState } from '../core/hue.ts';
+import { hexToXy, HueCommandError, mirekToHex, type HueGroup, type HueState, type LightCommand } from '../core/hue.ts';
 import { HueError, type HueService } from './hue.ts';
 import { occurrencesBetween } from '../core/recurrence.ts';
 import { addDays, isDate } from '../core/time.ts';
@@ -28,6 +33,8 @@ export interface ChatToolsOptions {
   external?: (from: string, to: string) => ExternalOccurrence[];
   /** Philips Hue, when it is set up. */
   hue?: HueService | null;
+  /** Item ids shown in the conversation's earlier cards (see conversationIds). */
+  knownIds?: Iterable<string>;
 }
 
 /** White tones as mirek (warm ≈ 2200 K … daylight ≈ 6500 K). */
@@ -46,6 +53,7 @@ export const COLOR_HEX: Record<string, string> = {
 };
 
 const MAX_DAYS = 31;
+const LIGHTS_WAIT = 'Not changed yet: the app shows the user a Confirm button. Tell them in one short sentence to confirm.';
 
 function clip(text: string, max: number): string {
   const t = text.trim();
@@ -63,19 +71,31 @@ export class ChatTools {
   private readonly refs = new Map<string, ChatEntry>();
   /** The rule-generated key of each repeating event occurrence agenda returned (exdates use it). */
   private readonly occurrenceKeys = new Map<ChatEntry, string>();
+  /** Raw ids a tool returned in this answer, or the conversation's cards showed: the only ids accepted. */
+  private readonly knownIds: Set<string>;
 
   constructor(options: ChatToolsOptions) {
     this.store = options.store;
     this.external = options.external ?? (() => []);
     this.hue = options.hue ?? null;
+    this.knownIds = new Set(options.knownIds ?? []);
   }
 
-  /** What a ref (or an item id) stands for, for links and show_items. */
+  /**
+   * What a ref (or a known item id) stands for, for links, show_items and
+   * delete_item. An id the model did not get from a tool is not accepted.
+   */
   resolve(ref: string): ChatEntry | null {
     const known = this.refs.get(ref);
     if (known) return known;
+    if (!this.knownIds.has(ref)) return null;
     const item = this.store.get(ref);
     return item && !item.deletedAt ? this.entryOf(item) : null;
+  }
+
+  /** True when the reply contains a change already made (an item created). */
+  changed(): boolean {
+    return this.parts.some((p) => p.kind === 'created');
   }
 
   addText(text: string): void {
@@ -215,7 +235,7 @@ export class ChatTools {
     return {
       results: hits.slice(0, 10).map(({ item, snippet }) => ({
         ...this.brief(this.entryOf(item)),
-        id: item.id,
+        id: this.known(item.id),
         ...(item.tags.length ? { tags: item.tags } : {}),
         snippet: clip(snippet ?? item.body.replace(/\s+/g, ' '), 240) || undefined,
       })),
@@ -224,8 +244,9 @@ export class ChatTools {
 
   private getItem(args: Record<string, unknown>): unknown {
     const id = typeof args.id === 'string' ? args.id.trim() : '';
-    const item = this.store.get(this.refs.get(id)?.id ?? id);
-    if (!item || item.deletedAt) throw new ToolInputError(`No item with id ${id}`);
+    const entryId = id ? this.resolve(id)?.id : null;
+    const item = entryId ? this.store.get(entryId) : null;
+    if (!item || item.deletedAt) throw new ToolInputError(`No item known as ${id || '(no id)'}; use a ref or id that agenda, search or an earlier card gave`);
     const parent = item.parentId ? this.store.get(item.parentId) : null;
     return {
       ...this.brief(this.entryOf(item)),
@@ -262,16 +283,31 @@ export class ChatTools {
     if (item.rrule && scope === null) {
       throw new ToolInputError(`"${item.title}" repeats (${item.rrule}). Ask the user whether to remove only this occurrence (scope "this") or the whole series (scope "all").`);
     }
+    const waiting = 'Not removed yet: the app shows the user a Confirm button. Tell them in one short sentence that it waits for their confirmation.';
     if (item.rrule && scope === 'this') {
       const key = this.occurrenceKeys.get(entry);
       if (!key) throw new ToolInputError('To remove one occurrence, use the ref agenda returned for that day.');
-      if (!item.exdates.includes(key)) this.store.update(item.id, { exdates: [...item.exdates, key] });
-      this.parts.push({ kind: 'deleted', id: item.id, itemType: item.type, title: item.title, when: entry.start, occurrence: key });
-      return { removed: { title: item.title, occurrence: entry.start, the_rest_of_the_series: 'kept' } };
+      this.confirm({ kind: 'delete', id: item.id, itemType: item.type, title: item.title, when: entry.start, occurrence: key });
+      return { awaiting_confirmation: { remove: item.title, occurrence: entry.start, the_rest_of_the_series: 'kept' }, note: waiting };
     }
-    this.store.remove(item.id);
-    this.parts.push({ kind: 'deleted', id: item.id, itemType: item.type, title: item.title, when: whenText(item), occurrence: null });
-    return { removed: { title: item.title, type: item.type, ...(item.rrule ? { whole_series: true } : {}) }, restorable: 'from the trash' };
+    this.confirm({ kind: 'delete', id: item.id, itemType: item.type, title: item.title, when: whenText(item), occurrence: null });
+    return { awaiting_confirmation: { remove: item.title, type: item.type, ...(item.rrule ? { whole_series: true } : {}) }, note: waiting };
+  }
+
+  private known(id: string): string {
+    this.knownIds.add(id);
+    return id;
+  }
+
+  /** Changes proposed in one reply share a Confirm card (one tap for all of them). */
+  private confirm(action: ConfirmAction): void {
+    const last = this.parts.at(-1);
+    if (last?.kind === 'confirm') {
+      const same = last.actions.some((a) => a.kind === action.kind && a.id === action.id && JSON.stringify(a) === JSON.stringify(action));
+      if (!same) last.actions.push(action);
+    } else {
+      this.parts.push({ kind: 'confirm', actions: [action], status: 'pending', warnings: [] });
+    }
   }
 
   // ── Lights ───────────────────────────────────────────────────────────
@@ -334,7 +370,7 @@ export class ChatTools {
     const targetName = typeof args.target === 'string' ? args.target : '';
     if (!targetName.trim()) throw new ToolInputError('target is required');
     const target = this.findTarget(await hue.state(), targetName);
-    const command: { on?: boolean; brightness?: number; mirek?: number; xy?: { x: number; y: number } } = {};
+    const command: LightCommand = {};
     let color: string | null = null;
     if (typeof args.on === 'boolean') command.on = args.on;
     if (args.brightness !== undefined && args.brightness !== null) command.brightness = Math.round(Number(args.brightness));
@@ -353,14 +389,16 @@ export class ChatTools {
       color = hex;
     }
     if (command.on === false && Object.keys(command).length > 1) delete command.on; // "dim to 20%" wins over a stray off
-    const { warnings, state } = target.what === 'light' ? await hue.setLight(target.id, command) : await hue.setGroup(target.id, command);
-    const after = target.what === 'light' ? state.lights.find((l) => l.id === target.id) : [...state.rooms, ...state.zones].find((g) => g.groupedLightId === target.id);
-    const on = command.on ?? (after ? after.on : true);
-    this.addLightChange(
-      { name: target.name, what: target.what, on, brightness: command.brightness ?? (on && after?.brightness != null ? Math.round(after.brightness) : null), color: on ? color : null, scene: null },
-      warnings,
-    );
-    return { done: { target: target.name, kind: target.what, on, ...(command.brightness ? { brightness: command.brightness } : {}) }, ...(warnings.length ? { warnings } : {}) };
+    if (Object.keys(command).length === 0) throw new ToolInputError('Say what to change: on, brightness, white or color.');
+    const on = command.on ?? true;
+    this.confirm({
+      kind: 'lights',
+      endpoint: target.what === 'light' ? 'light' : 'group',
+      id: target.id,
+      command,
+      change: { name: target.name, what: target.what, on, brightness: command.brightness ?? null, color: on ? color : null, scene: null },
+    });
+    return { awaiting_confirmation: { target: target.name, kind: target.what, on, ...(command.brightness ? { brightness: command.brightness } : {}) }, note: LIGHTS_WAIT };
   }
 
   private async lightScene(args: Record<string, unknown>): Promise<unknown> {
@@ -378,20 +416,8 @@ export class ChatTools {
     }
     if (matches.length > 1) throw new ToolInputError(`Several scenes match: ${matches.map((x) => `${x.scene.name} (${x.group.name})`).join(', ')}. Which room?`);
     const { scene, group } = matches[0];
-    const { warnings } = await hue.recallScene(scene.id);
-    this.addLightChange({ name: group.name, what: 'scene', on: true, brightness: null, color: null, scene: scene.name }, warnings);
-    return { done: { scene: scene.name, room: group.name }, ...(warnings.length ? { warnings } : {}) };
-  }
-
-  /** Several light changes in one reply share a card. */
-  private addLightChange(change: LightChange, warnings: string[]): void {
-    const last = this.parts.at(-1);
-    if (last?.kind === 'lights') {
-      last.changes.push(change);
-      last.warnings.push(...warnings);
-    } else {
-      this.parts.push({ kind: 'lights', changes: [change], warnings: [...warnings] });
-    }
+    this.confirm({ kind: 'lights', endpoint: 'scene', id: scene.id, command: null, change: { name: group.name, what: 'scene', on: true, brightness: null, color: null, scene: scene.name } });
+    return { awaiting_confirmation: { scene: scene.name, room: group.name }, note: LIGHTS_WAIT };
   }
 
   private create(input: ItemInput, args: Record<string, unknown>): unknown {
@@ -404,6 +430,6 @@ export class ChatTools {
     }
     const item = this.store.create(input);
     this.parts.push({ kind: 'created', id: item.id, itemType: item.type, title: item.title, when: whenText(item) });
-    return { created: { ...this.brief(this.entryOf(item)), id: item.id }, ...(warning ? { warning } : {}) };
+    return { created: { ...this.brief(this.entryOf(item)), id: this.known(item.id) }, ...(warning ? { warning } : {}) };
   }
 }

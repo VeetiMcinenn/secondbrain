@@ -78,7 +78,8 @@ function applyToLight(light: HueLight | undefined, cmd: LightCommand): void {
   }
 }
 
-async function send(t: T, method: 'PUT' | 'POST', path: string, body: unknown, optimistic?: (s: HueState) => void): Promise<void> {
+/** Sends a command; resolves to the bridge's warnings, or null when it failed (already shown as a toast). */
+async function send(t: T, method: 'PUT' | 'POST', path: string, body: unknown, optimistic?: (s: HueState) => void): Promise<string[] | null> {
   if (current?.state && optimistic) {
     const copy = structuredClone(current.state);
     optimistic(copy);
@@ -91,9 +92,11 @@ async function send(t: T, method: 'PUT' | 'POST', path: string, body: unknown, o
     fetchedAt = Date.now();
     emit();
     if (res.warnings.length) toast(t('hue.partial', { details: res.warnings.join(' · ') }), { kind: 'error' });
+    return res.warnings;
   } catch (err) {
     toast((err as Error).message, { kind: 'error' });
     void refreshHue();
+    return null;
   }
 }
 
@@ -101,7 +104,7 @@ export const hue = {
   light: (t: T, light: HueLight, cmd: LightCommand) =>
     send(t, 'PUT', `/api/hue/lights/${light.id}`, cmd, (s) => applyToLight(s.lights.find((l) => l.id === light.id), cmd)),
   group: (t: T, group: HueGroup, cmd: LightCommand) => {
-    if (!group.groupedLightId) return Promise.resolve();
+    if (!group.groupedLightId) return Promise.resolve(null);
     return send(t, 'PUT', `/api/hue/groups/${group.groupedLightId}`, cmd, (s) => {
       const g = [...s.rooms, ...s.zones].find((x) => x.id === group.id);
       if (!g) return;
@@ -116,6 +119,11 @@ export const hue = {
       for (const l of s.lights) l.on = on;
       for (const g of [...s.rooms, ...s.zones]) g.on = on;
     }),
+  /** A command the assistant prepared and the user confirmed in the chat. */
+  confirmed: (t: T, endpoint: 'light' | 'group' | 'scene', id: string, command: LightCommand | null) =>
+    endpoint === 'scene'
+      ? send(t, 'POST', `/api/hue/scenes/${encodeURIComponent(id)}`, {})
+      : send(t, 'PUT', `/api/hue/${endpoint === 'light' ? 'lights' : 'groups'}/${encodeURIComponent(id)}`, command ?? {}),
 };
 
 /** "Scene: Iltavalo (Koti)" → "Scene Iltavalo Koti", so typing without the punctuation also matches. */
@@ -125,7 +133,7 @@ const plain = (s: string) => s.replace(/[:()]/g, '').replace(/\s+/g, ' ').trim()
 export function hueCommands({ t }: I18n, other: I18n): AppCommand[] {
   if (!store.hue.enabled) return [];
   if (!current || Date.now() - fetchedAt > 60_000) void refreshHue();
-  const command = (id: string, key: MessageKey, params: Record<string, string>, run: () => Promise<void>): AppCommand => {
+  const command = (id: string, key: MessageKey, params: Record<string, string>, run: () => Promise<unknown>): AppCommand => {
     const label = t(key, params);
     const otherLabel = other.t(key, params);
     return { id, label, keywords: [otherLabel, plain(label), plain(otherLabel), 'hue', 'lights', 'valot'], icon: 'bulb', run: () => void run() };

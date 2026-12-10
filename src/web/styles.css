@@ -3671,6 +3671,25 @@ button.light-dot {
 .light-name {
   font-weight: 500;
 }
+.confirm-card {
+  border-left: 3px solid var(--warn, var(--accent));
+}
+.confirm-card.gone {
+  border-left-color: var(--border);
+  opacity: 0.7;
+}
+.confirm-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.confirm-card ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+.confirm-card .created-actions {
+  justify-content: flex-end;
+}
 
 /* ── Subtask count on task rows ───────────────────────────────────── */
 .subtask-chip {

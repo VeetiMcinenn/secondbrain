@@ -9,7 +9,7 @@
 // servers (Ollama, LM Studio, llama.cpp) speak. With a local server nothing
 // leaves your computer.
 import { askPrompt, citedItems, keywords, linkPrompt, parseLinkSuggestions, summarizePrompt, unlinkUnknown, type LinkSuggestion, type Prompt } from '../core/assistant.ts';
-import { CHAT_TOOLS, chatSystemPrompt, historyForModel, LIGHT_TOOLS, linkify, type ChatMessage } from '../core/chat.ts';
+import { CHAT_TOOLS, chatSystemPrompt, conversationIds, historyForModel, LIGHT_TOOLS, linkify, type ChatMessage } from '../core/chat.ts';
 import { msToLocal } from '../core/time.ts';
 import { ChatTools } from './chat.ts';
 import type { ExternalOccurrence } from './subscriptions.ts';
@@ -79,6 +79,24 @@ export class AiError extends Error {
 
 /** Tool-use rounds per chat turn: enough to look up, show and create, not to loop forever. */
 export const CHAT_ROUNDS = 6;
+/** Tool calls run per model reply, and per chat turn; the rest are refused. */
+export const MAX_ROUND_CALLS = 10;
+export const MAX_TURN_CALLS = 20;
+
+const TOO_MANY_CALLS = `Not run: at most ${MAX_ROUND_CALLS} tool calls per reply and ${MAX_TURN_CALLS} per answer. Tell the user what was done, and that they can ask for the rest.`;
+const TOO_MANY_STEPS = 'The assistant needed too many steps and stopped before answering.';
+const FINAL_NUDGE = 'That was the last tool step for this answer. Answer the user now from what you have, without calling tools.';
+
+export interface ChatResult {
+  message: ChatMessage;
+  steps: string[];
+  /**
+   * The turn ended early, after changes were made (`provider`: the provider
+   * failed) or without an answer (`steps`). The cards so far are in message;
+   * the browser shows the error but does not offer to send the turn again.
+   */
+  error?: { code: 'provider' | 'steps'; message: string };
+}
 
 /** Some local models think out loud first. */
 function stripThinking(text: string): string {
@@ -172,62 +190,94 @@ export class Assistant {
 
   /**
    * One chat turn: the model answers the conversation, calling tools (look
-   * things up, show cards, create items) as it goes, at most CHAT_ROUNDS
-   * times. Returns the reply as text and cards.
+   * things up, show cards, create items, propose changes to confirm) as it
+   * goes, for at most CHAT_ROUNDS rounds and MAX_TURN_CALLS calls, then once
+   * more without tools so it has to answer. Returns the reply as text and
+   * cards. When the provider fails after an item was created, or the model
+   * never answered, the cards so far come back with `error` (so Undo works,
+   * and the browser does not offer to repeat the turn).
    */
-  async chat(messages: ChatMessage[]): Promise<{ message: ChatMessage; steps: string[] }> {
+  async chat(messages: ChatMessage[]): Promise<ChatResult> {
     const config = this.requireConfig();
-    const tools = new ChatTools({ store: this.store, external: this.external, hue: this.hue });
+    const tools = new ChatTools({ store: this.store, external: this.external, hue: this.hue, knownIds: conversationIds(messages) });
     const steps: string[] = [];
     const lights = this.hue !== null;
     const available = lights ? [...CHAT_TOOLS, ...LIGHT_TOOLS] : CHAT_TOOLS;
     const system = chatSystemPrompt(msToLocal(this.clock(), this.store.tz), this.store.tz, { lights });
     const history = historyForModel(messages);
-    const run = async (name: string, input: unknown): Promise<{ content: string; error: boolean }> => {
+    let calls = 0;
+    /** Runs one call, or refuses it past the caps (#n is its place in this round). */
+    const run = async (name: string, input: unknown, n: number): Promise<{ content: string; error: boolean }> => {
+      if (n >= MAX_ROUND_CALLS || calls >= MAX_TURN_CALLS) {
+        return { content: JSON.stringify({ error: TOO_MANY_CALLS }), error: true };
+      }
+      calls++;
       steps.push(name);
       const { result, error } = await tools.run(name, input);
       return { content: JSON.stringify(result), error };
     };
+    let answered = false;
+    let outOfRounds = false;
+    let failure: AiError | null = null;
 
-    if (config.provider === 'anthropic') {
-      const convo: Record<string, unknown>[] = history.map((t) => ({ role: t.role, content: t.text }));
-      const toolSpecs = available.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
-      for (let round = 0; round < CHAT_ROUNDS; round++) {
-        const data = await this.request({ model: config.model, max_tokens: 2000, system, tools: toolSpecs, messages: convo });
-        const content = Array.isArray(data.content) ? (data.content as Record<string, any>[]) : [];
-        for (const c of content) if (c?.type === 'text' && typeof c.text === 'string') tools.addText(stripThinking(c.text));
-        const calls = content.filter((c) => c?.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string');
-        if (calls.length === 0) break;
-        convo.push({ role: 'assistant', content });
-        const results = [];
-        // One at a time, in order: later calls may depend on earlier ones (create, then show).
-        for (const c of calls) {
-          const r = await run(c.name, c.input);
-          results.push({ type: 'tool_result', tool_use_id: c.id, content: r.content, ...(r.error ? { is_error: true } : {}) });
-        }
-        convo.push({ role: 'user', content: results });
-      }
-    } else {
-      const convo: Record<string, unknown>[] = [{ role: 'system', content: system }, ...history.map((t) => ({ role: t.role, content: t.text }))];
-      const toolSpecs = available.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
-      for (let round = 0; round < CHAT_ROUNDS; round++) {
-        const data = await this.request({ model: config.model, messages: convo, tools: toolSpecs });
-        const msg = (data?.choices?.[0]?.message ?? {}) as Record<string, any>;
-        if (typeof msg.content === 'string') tools.addText(stripThinking(msg.content));
-        const calls = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).filter((c: any) => typeof c?.id === 'string' && typeof c?.function?.name === 'string');
-        if (calls.length === 0) break;
-        convo.push({ role: 'assistant', content: msg.content ?? null, tool_calls: calls });
-        for (const c of calls) {
-          let input: unknown = {};
-          try {
-            input = JSON.parse(c.function.arguments || '{}');
-          } catch {
-            convo.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ error: 'arguments were not valid JSON' }) });
-            continue;
+    try {
+      if (config.provider === 'anthropic') {
+        const convo: Record<string, any>[] = history.map((t) => ({ role: t.role, content: t.text }));
+        const toolSpecs = available.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
+        for (let round = 0; round <= CHAT_ROUNDS; round++) {
+          const last = round === CHAT_ROUNDS;
+          outOfRounds = last;
+          // The last request may not call tools (it must answer); the conversation has tool blocks, so tools stay defined.
+          if (last) convo.at(-1)!.content.push({ type: 'text', text: FINAL_NUDGE });
+          const data = await this.request({ model: config.model, max_tokens: 2000, system, tools: toolSpecs, ...(last ? { tool_choice: { type: 'none' } } : {}), messages: convo });
+          const content = Array.isArray(data.content) ? (data.content as Record<string, any>[]) : [];
+          for (const c of content) if (c?.type === 'text' && typeof c.text === 'string') tools.addText(stripThinking(c.text));
+          const toolCalls = content.filter((c) => c?.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string');
+          if (toolCalls.length === 0 || last) {
+            answered = content.some((c) => c?.type === 'text' && typeof c.text === 'string' && stripThinking(c.text));
+            break;
           }
-          convo.push({ role: 'tool', tool_call_id: c.id, content: (await run(c.function.name, input)).content });
+          convo.push({ role: 'assistant', content });
+          const results = [];
+          // One at a time, in order: later calls may depend on earlier ones (create, then show).
+          for (const [n, c] of toolCalls.entries()) {
+            const r = await run(c.name, c.input, n);
+            results.push({ type: 'tool_result', tool_use_id: c.id, content: r.content, ...(r.error ? { is_error: true } : {}) });
+          }
+          convo.push({ role: 'user', content: results });
+        }
+      } else {
+        const convo: Record<string, unknown>[] = [{ role: 'system', content: system }, ...history.map((t) => ({ role: t.role, content: t.text }))];
+        const toolSpecs = available.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
+        for (let round = 0; round <= CHAT_ROUNDS; round++) {
+          const last = round === CHAT_ROUNDS;
+          outOfRounds = last;
+          if (last) convo.push({ role: 'user', content: FINAL_NUDGE });
+          const data = await this.request({ model: config.model, messages: convo, tools: toolSpecs, ...(last ? { tool_choice: 'none' } : {}) });
+          const msg = (data?.choices?.[0]?.message ?? {}) as Record<string, any>;
+          if (typeof msg.content === 'string') tools.addText(stripThinking(msg.content));
+          const toolCalls = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).filter((c: any) => typeof c?.id === 'string' && typeof c?.function?.name === 'string');
+          if (toolCalls.length === 0 || last) {
+            answered = typeof msg.content === 'string' && !!stripThinking(msg.content);
+            break;
+          }
+          convo.push({ role: 'assistant', content: msg.content ?? null, tool_calls: toolCalls });
+          for (const [n, c] of (toolCalls as any[]).entries()) {
+            let input: unknown = {};
+            try {
+              input = JSON.parse(c.function.arguments || '{}');
+            } catch {
+              convo.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ error: 'arguments were not valid JSON' }) });
+              continue;
+            }
+            convo.push({ role: 'tool', tool_call_id: c.id, content: (await run(c.function.name, input, n)).content });
+          }
         }
       }
+    } catch (err) {
+      // Items already created stay; their cards must reach the user (with Undo), and the turn must not be repeated.
+      if (!(err instanceof AiError) || !tools.changed()) throw err;
+      failure = err;
     }
 
     const parts = tools.parts
@@ -244,8 +294,11 @@ export class Assistant {
           : p,
       )
       .filter((p) => p.kind !== 'text' || p.text.trim());
-    if (parts.length === 0) throw new AiError('The model returned an empty answer.');
-    return { message: { role: 'assistant', parts, at: new Date(this.clock()).toISOString() }, steps };
+    // Out of rounds, and even the request without tools got no answer.
+    const stuck = outOfRounds && !answered;
+    if (parts.length === 0) throw new AiError(stuck ? TOO_MANY_STEPS : 'The model returned an empty answer.');
+    const error: ChatResult['error'] = failure ? { code: 'provider', message: failure.message } : stuck ? { code: 'steps', message: TOO_MANY_STEPS } : undefined;
+    return { message: { role: 'assistant', parts, at: new Date(this.clock()).toISOString() }, steps, ...(error ? { error } : {}) };
   }
 
   async summarize(id: string): Promise<{ summary: string }> {

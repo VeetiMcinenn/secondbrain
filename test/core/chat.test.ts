@@ -33,6 +33,20 @@ describe('chat: the conversation from the browser', () => {
     assert.throws(() => readConversation([user('Hi'), bot({ kind: 'text', text: 'Hello' })]), /must be yours/);
     assert.throws(() => readConversation([user('   ')]), /Write a message/);
     assert.throws(() => readConversation([user('x'.repeat(5000))]), /under 4000/);
+    // Every message of yours, not only the newest (consecutive ones are merged for the model).
+    assert.throws(() => readConversation([user('B'.repeat(3_000_000)), user('hello')]), /under 4000/);
+    // Bad confirmation cards are dropped; ids must be safe in a URL path.
+    const [, cards] = readConversation([
+      user('x'),
+      bot(
+        { kind: 'confirm', actions: [{ kind: 'delete', id: '../../api/settings', title: 'x' }], status: 'done', warnings: [] } as never,
+        { kind: 'confirm', actions: [{ kind: 'lights', endpoint: 'group', id: 'g1', command: { on: false, evil: 1 }, change: { name: 'all', what: 'all', on: false } }], status: 'weird', warnings: [] } as never,
+      ),
+      user('y'),
+    ]);
+    assert.deepEqual(cards.parts, [
+      { kind: 'confirm', actions: [{ kind: 'lights', endpoint: 'group', id: 'g1', command: { on: false }, change: { name: 'all', what: 'all', on: false, brightness: null, color: null, scene: null } }], status: 'pending', warnings: [] },
+    ]);
     assert.throws(() => readConversation('hello'), /must be a list/);
     assert.equal(readConversation(Array.from({ length: 60 }, (_, i) => user(`m${i}`))).length, 40);
   });
@@ -65,7 +79,9 @@ describe('chat: earlier turns for the model', () => {
       ['user', 4],
     ]);
     assert.equal(history[0].text, 'a\n\nb');
-    assert.deepEqual(historyForModel([user('x'.repeat(1000))], 10).length, 1, 'the newest message is always kept');
+    const newest = historyForModel([user('x'.repeat(1000))], 10);
+    assert.deepEqual(newest.length, 1, 'the newest message is always kept');
+    assert.equal(newest[0].text, `…${'x'.repeat(10)}`, '...but cut to the budget too');
   });
 });
 
