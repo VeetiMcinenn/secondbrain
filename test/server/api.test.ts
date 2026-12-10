@@ -37,6 +37,27 @@ describe('API security', () => {
     assert.equal(form.status, 415);
     assert.equal(t.store.all().length, 0);
   });
+
+  it('limits request bodies before reading them', async () => {
+    const big = 'x'.repeat(6 * 1024 * 1024);
+    const capture = await send('POST', '/api/capture', { text: big });
+    assert.deepEqual([capture.status, await capture.json()], [413, { error: 'Request body too large' }]);
+    assert.equal(t.store.all().length, 0);
+    assert.equal((await send('POST', '/api/capture', { text: 'x'.repeat(1024 * 1024) })).status, 201, 'a 1 MB note is fine');
+    // Imports may be larger (a whole calendar or a folder of notes).
+    assert.equal((await send('POST', '/api/import/ics', { text: big })).status, 400, 'past the limit, refused as not an .ics');
+    // A streamed body without content-length stops at the limit too.
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(1024 * 1024).fill(32));
+      },
+    });
+    const streamed = await app.request(`${BASE}/api/capture`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: endless, duplex: 'half' } as RequestInit);
+    assert.equal(streamed.status, 413);
+    assert.ok(pulled <= 8, `read ${pulled} MB`);
+  });
 });
 
 describe('API items', () => {

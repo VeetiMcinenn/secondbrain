@@ -229,5 +229,15 @@ describe('phone access over the API', () => {
     assert.equal(res.status, 429);
     assert.equal(res.headers.get('retry-after'), String(LOCK_MINUTES * 60));
     assert.equal(res.headers.get('set-cookie'), null);
+    // A huge body is refused before it is read, also while sign-in is paused.
+    assert.equal((await phone(app, '/api/remote/login', post({ passcode: 'x'.repeat(5000) }))).status, 413);
+  });
+
+  it('refuses a sign-in body over 4 KB before reading it', async () => {
+    const app = make();
+    const res = await phone(app, '/api/remote/login', post({ passcode: 'x'.repeat(5000) }));
+    assert.equal(res.status, 413);
+    assert.equal(res.headers.get('set-cookie'), null);
+    await signIn(app);
   });
 });

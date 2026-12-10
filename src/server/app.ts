@@ -6,11 +6,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
+import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { ValidationError } from '../core/items.ts';
 import { ConflictError, NotFoundError, type ChangeEvent, type Store } from '../storage/store.ts';
-import { displayUrl, type Subscriptions } from './subscriptions.ts';
+import { displayUrl, FeedError, type Subscriptions } from './subscriptions.ts';
 import { AiError, type Assistant } from './ai.ts';
 import { readConversation } from '../core/chat.ts';
 import { placeFromSettings, type WeatherService } from './weather.ts';
@@ -18,7 +19,7 @@ import { HueError, type HueService } from './hue.ts';
 import { HueCommandError } from '../core/hue.ts';
 import { CommuteError, type CommuteService } from './commute.ts';
 import { eventsForDay, homeFromSettings, marginFromSettings } from '../core/commute.ts';
-import { isDate } from '../core/time.ts';
+import { diffDays, isDate } from '../core/time.ts';
 import { loginLanguage, loginPage, SESSION_COOKIE, SESSION_DAYS, type RemoteAccess } from './remote.ts';
 import { detail, type Backups } from './backups.ts';
 
@@ -51,6 +52,13 @@ export interface AppBindings {
   remote?: boolean;
 }
 
+/** Request body limits (bytes). */
+export const LOGIN_BODY_LIMIT = 4 * 1024;
+export const IMPORT_BODY_LIMIT = 50 * 1024 * 1024;
+export const BODY_LIMIT = 5 * 1024 * 1024;
+/** The longest range /api/subscriptions/events answers for, in days. */
+export const MAX_EVENTS_RANGE_DAYS = 400;
+
 export function createApp({ store, port, staticDir, version = 'dev', subscriptions, assistant, weather, hue, commute, remote, backups, background = false }: AppOptions): Hono<{ Bindings: AppBindings }> {
   const app = new Hono<{ Bindings: AppBindings }>();
   /** Settings as the browser sees them: without subscription addresses. */
@@ -63,6 +71,19 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
   // needs a sign-in except the files the sign-in page and "Add to Home Screen" use.
   const remoteHosts = remote?.hosts() ?? new Set<string>();
   const publicFiles = new Set(['/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/sw.js']);
+
+  // Request bodies are limited before anything reads them: a few KB for the
+  // phone sign-in (it is reachable without a session), 50 MB for imports
+  // (a whole calendar or a folder of notes), 5 MB for everything else.
+  const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'Request body too large' }, 413) });
+  const loginLimit = limit(LOGIN_BODY_LIMIT);
+  const importLimit = limit(IMPORT_BODY_LIMIT);
+  const defaultLimit = limit(BODY_LIMIT);
+  app.use('*', (c, next) => {
+    const path = c.req.path;
+    const mw = path === '/api/remote/login' ? loginLimit : path.startsWith('/api/import/') ? importLimit : defaultLimit;
+    return mw(c, next);
+  });
 
   app.use('*', async (c, next) => {
     const viaRemote = c.env?.remote === true;
@@ -225,8 +246,9 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     try {
       await subs().add(await json(c));
     } catch (err) {
-      if (err instanceof NotFoundError) throw err;
-      return c.json({ error: (err as Error).message }, 400);
+      // The error is a code (e.g. 'not-ics', 'http:404', 'duplicate') that the web app translates.
+      if (err instanceof FeedError) return c.json({ error: err.code, code: err.code, message: err.message }, err.code === 'duplicate' ? 409 : 400);
+      throw err;
     }
     return c.json(describe(subs()), 201);
   });
@@ -250,6 +272,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     const from = c.req.query('from') ?? '';
     const to = c.req.query('to') ?? '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return c.json({ error: 'expected from and to as YYYY-MM-DD' }, 400);
+    if (diffDays(from, to) > MAX_EVENTS_RANGE_DAYS) return c.json({ error: `the range can be at most ${MAX_EVENTS_RANGE_DAYS} days` }, 400);
     return c.json(subscriptions ? subscriptions.occurrences(from, to) : []);
   });
 

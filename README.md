@@ -573,6 +573,14 @@ colour.
 - **Privacy.** Feed addresses often contain a secret token. They are stored
   only in the local database (not in the vault files, and never in git),
   and the browser is only shown the host name.
+- **Checked when added.** The address is fetched first and saved only if it
+  returns an iCalendar feed; the same calendar cannot be added twice.
+  `webcal://` is tried as `https://` first, then as `http://`.
+- **Limits.** A feed may be at most 20 MB (reading stops there). Redirects
+  are followed (up to 5) only to public addresses: a feed cannot redirect the
+  app to this computer or your local network, although an address on them
+  that you type in yourself works. The calendar asks for at most 400 days at
+  a time, and one answer holds at most 5000 occurrences (500 per event).
 
 Other apps on the same computer (Thunderbird, Outlook) can subscribe the
 other way, to `http://127.0.0.1:4310/api/export/calendar.ics`.

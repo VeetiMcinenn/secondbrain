@@ -5,7 +5,7 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { Item } from '../../core/types.ts';
 import { api } from '../app/api.ts';
-import { useI18n } from '../app/i18n.ts';
+import { useI18n, type I18n, type MessageKey } from '../app/i18n.ts';
 import { itemPath, navigate } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
 import { toast } from '../app/toasts.ts';
@@ -178,7 +178,26 @@ interface SubscriptionInfo {
   address: string;
   status: { ok: boolean; error: string | null; events: number; fetchedAt: string | null };
 }
+const ERROR_KEYS: Record<string, MessageKey> = {
+  missing: 'subs.err.missing',
+  invalid: 'subs.err.invalid',
+  scheme: 'subs.err.scheme',
+  duplicate: 'subs.err.duplicate',
+  unreachable: 'subs.err.unreachable',
+  timeout: 'subs.err.timeout',
+  'not-ics': 'subs.err.notIcs',
+  'too-large': 'subs.err.tooLarge',
+  'redirect-blocked': 'subs.err.redirectBlocked',
+  'too-many-redirects': 'subs.err.tooManyRedirects',
+};
 
+/** A subscription error code from the server in the interface language (older servers sent English text: shown as is). */
+export function subscriptionError(t: I18n['t'], error: string): string {
+  const http = /^http:(\d+)$/.exec(error);
+  if (http) return t('subs.err.http', { status: http[1] });
+  const key = ERROR_KEYS[error];
+  return key ? t(key) : error;
+}
 
 /** Settings → Calendar subscriptions. */
 export function SubscriptionsPanel() {
@@ -202,7 +221,7 @@ export function SubscriptionsPanel() {
       setList(await fn());
       reloadExternal();
     } catch (err) {
-      setError((err as Error).message);
+      setError(subscriptionError(t, (err as Error).message));
     } finally {
       setBusy(false);
     }
@@ -242,7 +261,7 @@ export function SubscriptionsPanel() {
                     {sub.status.fetchedAt ? ` · ${t('subs.fetched', { when: fetched(sub.status.fetchedAt) })}` : ''}
                   </span>
                 ) : null}
-                {sub.status.error && <span className="warn-text"> {t('subs.error', { error: sub.status.error })}</span>}
+                {sub.status.error && <span className="warn-text"> {t('subs.error', { error: subscriptionError(t, sub.status.error) })}</span>}
               </div>
             </div>
             <button className="icon-button small" aria-label={t('common.remove')} title={t('common.remove')} onClick={() => void run(() => api('DELETE', `/api/subscriptions/${sub.id}`))}>
