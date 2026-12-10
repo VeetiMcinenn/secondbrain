@@ -133,6 +133,16 @@ describe('today timeline', () => {
     assert.equal(nextUp(buildTimeline({ entries, date: DAY, nowLocal: at('22:00') }), at('22:00')), null);
   });
 
+  it('counts free time in the home time zone (DST day in New York)', () => {
+    const tz = 'America/New_York';
+    const early = [entry('Gym', '2026-03-08T05:00', '2026-03-08T06:00')];
+    const tl = buildTimeline({ entries: early, date: '2026-03-08', nowLocal: '2026-03-08T01:00', tz });
+    const free = tl.rows.find((r) => r.kind === 'free');
+    assert.equal(free?.kind === 'free' ? free.minutes : null, 180);
+    const up = nextUp(tl, '2026-03-08T01:00', tz);
+    assert.ok(up && up.kind === 'event' && up.freeMinutes === 180);
+  });
+
   it('a trip without a plan still sits at its time window', () => {
     const t = trip('Exactum', '00:00', '00:00', { itinerary: null, notBefore: at('14:00'), arriveBy: at('14:10') });
     const tl = buildTimeline({ entries: [], trips: [t], date: DAY, nowLocal: at('08:00'), free: false });

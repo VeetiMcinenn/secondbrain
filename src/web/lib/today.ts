@@ -5,7 +5,7 @@
 // is a deadline, not an appointment: it stays in the task list.
 import type { Trip } from '../../core/commute.ts';
 import type { DayPlan } from '../../core/tasks.ts';
-import { minutesBetween } from '../../core/time.ts';
+import { DEFAULT_TZ, minutesBetween } from '../../core/time.ts';
 import type { Item } from '../../core/types.ts';
 import { compareEntries, coversDay, type CalEntry } from './calendar.ts';
 
@@ -57,6 +57,7 @@ function tripTimes(trip: Trip): { start: string; end: string } | null {
  * The day in time order. `entries` may cover more days (only `date` is used);
  * `trips` are that day's commute trips. Free time is only worked out from
  * `nowLocal` on, and only when `free` is set (tomorrow's preview leaves it out).
+ * `tz` is the home time zone (free minutes are real minutes, across DST changes).
  */
 export function buildTimeline({
   entries,
@@ -64,12 +65,14 @@ export function buildTimeline({
   date,
   nowLocal,
   free = true,
+  tz = DEFAULT_TZ,
 }: {
   entries: CalEntry[];
   trips?: Trip[];
   date: string;
   nowLocal: string;
   free?: boolean;
+  tz?: string;
 }): Timeline {
   const day = entries.filter((e) => coversDay(e, date) && !e.ghost);
   const allDay = day.filter((e) => e.allDay && e.kind !== 'due').sort(compareEntries);
@@ -104,7 +107,7 @@ export function buildTimeline({
     let cursor = nowLocal;
     for (const row of ahead) {
       if (row.start > cursor) {
-        const minutes = minutesBetween(cursor, row.start);
+        const minutes = minutesBetween(cursor, row.start, tz);
         if (minutes >= FREE_MINUTES) rows.push({ kind: 'free', key: `free|${cursor}`, start: cursor, end: row.start, minutes, now: cursor === nowLocal, past: false });
       }
       if (row.end > cursor) cursor = row.end;
@@ -139,12 +142,16 @@ export function timedTaskIds(entries: CalEntry[], date: string): Set<string> {
  * first thing ahead (a trip to leave for, or an event) and the free time
  * before it. Null when nothing is left today.
  */
-export function nextUp(tl: Timeline, nowLocal: string): { kind: 'now'; row: TimelineRow } | { kind: 'leave' | 'event'; row: TimelineRow; freeMinutes: number } | null {
+export function nextUp(
+  tl: Timeline,
+  nowLocal: string,
+  tz: string = DEFAULT_TZ,
+): { kind: 'now'; row: TimelineRow } | { kind: 'leave' | 'event'; row: TimelineRow; freeMinutes: number } | null {
   const current = tl.rows.find((r) => r.now && r.kind === 'entry' && r.entry.kind === 'event');
   if (current) return { kind: 'now', row: current };
   const next = tl.rows.find((r) => r.kind !== 'free' && r.start > nowLocal && !(r.kind === 'entry' && r.entry.done));
   if (!next) return null;
-  return { kind: next.kind === 'trip' ? 'leave' : 'event', row: next, freeMinutes: minutesBetween(nowLocal, next.start) };
+  return { kind: next.kind === 'trip' ? 'leave' : 'event', row: next, freeMinutes: minutesBetween(nowLocal, next.start, tz) };
 }
 
 /**
