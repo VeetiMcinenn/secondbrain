@@ -57,8 +57,13 @@ Everything is reachable with one key or one click. Press `?` for the list.
 | `J` `K` or `↑` `↓`, `Enter` | Move in lists, open |
 | `X`, `D`, `1`–`3`, `M` | On a task: done, due date, priority, move to a project |
 | `D` `W` `M` `A`, `←` `→`, `T`, `E` | In the calendar: day/week/month/agenda, previous/next, today, new event |
+| `Tab`, `Enter` / `Space` | In the calendar: move between events, open the focused one |
 | `E`, `Esc` | Edit the open item, stop editing |
 | `[[` | Link another item while writing |
+
+`G` opens a 1.5-second window for the next key, so `G` `G` goes to the Graph.
+Dialogs keep the keyboard inside them: `Tab` cycles through the dialog, `Esc`
+closes the topmost one, and focus returns to where it was.
 
 - **Capture** (`C`): type a thought, press `Enter`. The first line becomes the
   title and `#tags` become tags. It lands in the **Inbox**, where `T` turns it

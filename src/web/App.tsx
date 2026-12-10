@@ -1,5 +1,5 @@
 // App shell: sidebar, routes, global shortcuts, theme and dialogs.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { titleKey } from '../core/text.ts';
 import { useI18n } from './app/i18n.ts';
 import { isPlainKey, isTypingTarget, useKeydown } from './app/keys.ts';
@@ -12,6 +12,7 @@ import { ItemView } from './components/ItemView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { Toasts } from './components/ui.tsx';
 import { viaRemote } from './components/remote.tsx';
+import { gotoMode } from './lib/goto.ts';
 import { rememberVisit } from './lib/recent.ts';
 import { InboxView } from './views/InboxView.tsx';
 import { CapturePage, SettingsView, ShortcutHelp, TrashView } from './views/misc.tsx';
@@ -58,7 +59,7 @@ export function App() {
   const [capture, setCapture] = useState(false);
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
-  const goto = useRef(false);
+  const [goto] = useState(() => gotoMode(1500));
   useTheme(s.settings.theme);
 
   // #/new?title=… (from a ghost link): create the note, then open it.
@@ -87,8 +88,8 @@ export function App() {
       return;
     }
     if (capture || help || palette || !isPlainKey(e) || isTypingTarget(document.activeElement)) return;
-    if (goto.current) {
-      goto.current = false;
+    if (goto.active) {
+      goto.end();
       const to = gotoKeys[e.key];
       if (to) {
         e.preventDefault();
@@ -97,8 +98,7 @@ export function App() {
       return;
     }
     if (e.key === 'g') {
-      goto.current = true;
-      setTimeout(() => (goto.current = false), 1500);
+      goto.start();
     } else if (e.key === 'c') {
       e.preventDefault();
       setCapture(true);
