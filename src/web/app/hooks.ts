@@ -1,7 +1,12 @@
 // Small React hooks shared by views.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** Debounce a callback; `flush` runs it now if pending. Pending calls flush on unmount. */
+/**
+ * Debounce a callback; `flush` runs it now if pending. Pending calls flush on
+ * unmount and when the page is hidden or left (reload, tab close), where
+ * api() sends them with keepalive. beforeunload covers reloads in Chrome;
+ * pagehide and visibilitychange cover phones, where beforeunload may not fire.
+ */
 export function useDebounced(fn: () => void, delay: number): { schedule: () => void; flush: () => void } {
   const latest = useRef(fn);
   latest.current = fn;
@@ -19,7 +24,20 @@ export function useDebounced(fn: () => void, delay: number): { schedule: () => v
       latest.current();
     }, delay);
   }, [delay]);
-  useEffect(() => flush, [flush]);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flush();
+    };
+  }, [flush]);
   return { schedule, flush };
 }
 

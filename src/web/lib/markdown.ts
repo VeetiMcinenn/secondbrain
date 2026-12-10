@@ -1,6 +1,6 @@
 // Markdown rendering with [[wiki links]], #tags and safe output: raw HTML in
 // notes is shown as text and javascript: URLs are dropped.
-import { Marked, type Tokens } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 
 export interface LinkTarget {
   id: string | null;
@@ -26,6 +26,52 @@ interface WikiToken extends Tokens.Generic {
 interface TagToken extends Tokens.Generic {
   type: 'hashtag';
   tag: string;
+}
+
+/** A task marker line, also inside blockquotes: the group ends just before the box's [ ] / [x]. */
+const TASK_LINE_RE = /^([ \t]*(?:>[ \t]?)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[)[ xX]\]/gm;
+
+/** Task list items in the order the renderer numbers their checkboxes (depth first). */
+function countTasks(tokens: Token[] | undefined): number {
+  let count = 0;
+  for (const token of tokens ?? []) {
+    if (token.type === 'list_item' && (token as Tokens.ListItem).task) count++;
+    if (token.type === 'list') count += countTasks((token as Tokens.List).items);
+    else count += countTasks((token as Tokens.Generic).tokens);
+  }
+  return count;
+}
+
+/**
+ * Source offsets of the character inside each task's box ("[ ]" / "[x]"), in
+ * the same order as the rendered checkboxes' data-task numbers. Tasks are
+ * found from marked's own block tokens, so a task in a code block is skipped
+ * and one in a blockquote counts.
+ */
+export function taskOffsets(body: string): number[] {
+  const offsets: number[] = [];
+  let at = 0;
+  for (const token of new Marked({ gfm: true, breaks: true, async: false }).lexer(body)) {
+    const start = body.indexOf(token.raw, at);
+    if (start === -1) break;
+    at = start + token.raw.length;
+    const wanted = countTasks([token]);
+    if (!wanted) continue;
+    const found: number[] = [];
+    for (const m of token.raw.matchAll(TASK_LINE_RE)) found.push(start + (m.index ?? 0) + m[1].length);
+    // Should never differ; if it does, prefer the first ones over shifting later tasks.
+    for (let i = 0; i < wanted; i++) offsets.push(found[i] ?? -1);
+  }
+  return offsets;
+}
+
+/** Toggle the n-th rendered task checkbox in a markdown body. */
+export function toggleTask(body: string, n: number): string {
+  const text = body.includes('\r') ? body.replace(/\r\n?/g, '\n') : body;
+  const at = taskOffsets(text)[n];
+  if (at === undefined || at < 0) return body;
+  const next = text[at] === ' ' ? 'x' : ' ';
+  return text.slice(0, at) + next + text.slice(at + 1);
 }
 
 /** Render markdown to HTML. `resolve` maps a [[title]] to an item (id null = ghost link). */

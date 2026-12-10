@@ -6,7 +6,7 @@ import { api } from '../app/api.ts';
 import { useDebounced, useNow } from '../app/hooks.ts';
 import { useI18n, type MessageKey } from '../app/i18n.ts';
 import { isPlainKey, useKeydown } from '../app/keys.ts';
-import { itemPath, navigate } from '../app/router.ts';
+import { goBack, itemPath, navigate } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
 import { toast } from '../app/toasts.ts';
 import { ago, longDate } from '../lib/format.ts';
@@ -161,7 +161,7 @@ function ItemPage({ item }: { item: Item }) {
 
   const remove = () => {
     store.remove(item.id);
-    history.length > 1 ? history.back() : navigate('/notes');
+    goBack(item.type === 'task' ? '/tasks' : '/notes');
   };
 
   return (
@@ -217,7 +217,11 @@ function ItemPage({ item }: { item: Item }) {
           setTitle(value);
           saveTitle.schedule();
         }}
-        onBlur={saveTitle.flush}
+        onBlur={() => {
+          saveTitle.flush();
+          // An empty title is never saved: show the saved one again.
+          if (!title.trim()) setTitle(item.title);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();

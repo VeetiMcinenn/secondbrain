@@ -674,7 +674,7 @@ textarea.item-title {
 
 .props {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 18px;
   align-items: center;
   margin-bottom: 18px;
@@ -717,11 +717,14 @@ textarea.item-title {
   gap: 6px;
   align-items: center;
   min-height: 30px;
+  min-width: 0;
 }
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
+  min-width: 0;
   padding: 1px 4px 1px 8px;
   border-radius: 999px;
   background: var(--surface-2);
@@ -729,6 +732,10 @@ textarea.item-title {
 }
 .chip a {
   color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chip button {
   border: 0;
@@ -1008,6 +1015,13 @@ li.create .picker-label {
   color: var(--muted);
   font-size: 13px;
 }
+.item-footer > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.item-footer code {
+  overflow-wrap: anywhere;
+}
 
 /* ── Dialogs, toasts ─────────────────────────────────────────────── */
 
@@ -1179,6 +1193,21 @@ input.picker-input {
   white-space: nowrap;
   width: 1%;
   padding-right: 24px;
+}
+@media (max-width: 760px) {
+  /* Key combinations wrap between keys, never inside one. */
+  .shortcuts td:first-child {
+    white-space: normal;
+    width: 40%;
+    padding-right: 12px;
+  }
+  .shortcuts td:first-child kbd {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .shortcuts td:last-child {
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ── Small screens (phone) ───────────────────────────────────────── */

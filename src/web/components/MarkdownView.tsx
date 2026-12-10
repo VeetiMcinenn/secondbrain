@@ -1,26 +1,12 @@
 // Rendered markdown with working [[links]]: ghost links create the item on
 // click, task checkboxes toggle in the source, plain clicks start editing.
 import { useMemo } from 'react';
-import { maskCode, titleKey } from '../../core/text.ts';
+import { titleKey } from '../../core/text.ts';
 import { itemPath, navigate } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
-import { renderMarkdown } from '../lib/markdown.ts';
+import { renderMarkdown, toggleTask } from '../lib/markdown.ts';
 
-const TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/gm;
-
-/** Toggle the n-th "- [ ]" checkbox in a markdown body. */
-export function toggleTask(body: string, n: number): string {
-  const masked = maskCode(body);
-  let count = 0;
-  for (const m of masked.matchAll(TASK_RE)) {
-    if (count++ === n) {
-      const at = (m.index ?? 0) + m[1].length;
-      const next = body[at] === ' ' ? 'x' : ' ';
-      return body.slice(0, at) + next + body.slice(at + 1);
-    }
-  }
-  return body;
-}
+export { toggleTask };
 
 /** Create the item behind a ghost link (a note) and open it. */
 export function createFromGhost(title: string): void {
