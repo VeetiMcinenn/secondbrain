@@ -10,6 +10,7 @@ import { isPlainKey, moveSelection, useKeydown } from '../app/keys.ts';
 import { itemPath, navigate } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
 import { toast } from '../app/toasts.ts';
+import { createClickGuard } from '../lib/click-guard.ts';
 import { dueLabel, itemLabel, timeLabel } from '../lib/format.ts';
 import { DateInput } from './DateInput.tsx';
 import { Icon, TYPE_ICON } from './Icon.tsx';
@@ -43,6 +44,9 @@ export function PriorityFlag({ priority }: { priority: number }) {
   );
 }
 
+/** Shared by every checkbox: after a click, the next row may already sit under the cursor (#24). */
+const allowCheckClick = createClickGuard(500);
+
 export function TaskCheckbox({ task }: { task: Item }) {
   const { t } = useI18n();
   const complete = useComplete();
@@ -55,7 +59,7 @@ export function TaskCheckbox({ task }: { task: Item }) {
       aria-label={done ? t('task.reopen') : t('task.complete')}
       onClick={(e) => {
         e.stopPropagation();
-        complete(task);
+        if (allowCheckClick(e.detail)) complete(task);
       }}
     >
       {done && <Icon name="checkCircle" size={18} />}
