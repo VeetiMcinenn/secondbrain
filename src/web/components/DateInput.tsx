@@ -20,6 +20,7 @@ export function DateInput({
   onDone,
   className,
   base,
+  onValidity,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
@@ -30,22 +31,33 @@ export function DateInput({
   className?: string;
   /** Date that times and weekdays are read relative to (default: today). */
   base?: string | null;
+  /**
+   * Told whether the typed text is usable. When given, text that can't be read
+   * stays in the field (marked invalid) instead of quietly going back to the
+   * old value, so a form can refuse to submit it.
+   */
+  onValidity?: (valid: boolean) => void;
 }) {
   const { t, lang } = useI18n();
   const today = store.today();
   const [text, setText] = useState(formatLocal(value, lang, today));
   const [focused, setFocused] = useState(autoFocus);
   const ref = useRef<HTMLInputElement>(null);
+  const parsed = text.trim() ? parseDateInput(text, base || today) : null;
+  const preview = parsed ? toLocalValue(allowTime ? parsed : { ...parsed, time: null }) : null;
+  const unchanged = text === formatLocal(value, lang, today);
+  const invalid = !!text.trim() && !unchanged && !preview;
+  const keepInvalid = !!onValidity && invalid;
+
   useEffect(() => {
-    if (!focused) setText(formatLocal(value, lang, today));
+    if (!focused && !keepInvalid) setText(formatLocal(value, lang, today));
   }, [value, lang, focused]);
   useEffect(() => {
     if (autoFocus) ref.current?.select();
   }, [autoFocus]);
-
-  const parsed = text.trim() ? parseDateInput(text, base || today) : null;
-  const preview = parsed ? toLocalValue(allowTime ? parsed : { ...parsed, time: null }) : null;
-  const unchanged = text === formatLocal(value, lang, today);
+  useEffect(() => {
+    onValidity?.(!invalid);
+  }, [invalid]);
 
   const commit = () => {
     if (!unchanged) {
@@ -63,7 +75,7 @@ export function DateInput({
         value={text}
         autoFocus={autoFocus}
         placeholder={placeholder ?? t('date.placeholder')}
-        aria-invalid={!!text.trim() && !unchanged && !preview}
+        aria-invalid={invalid}
         onFocus={(e) => {
           setFocused(true);
           e.target.select();
@@ -82,7 +94,7 @@ export function DateInput({
           }
         }}
       />
-      {focused && text.trim() && !unchanged && (
+      {(focused || keepInvalid) && text.trim() && !unchanged && (
         <span className={`date-preview${preview ? '' : ' invalid'}`}>{preview ? `→ ${formatLocal(preview, lang, '')}` : t('date.unknown')}</span>
       )}
     </span>

@@ -739,11 +739,12 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
   const { t, lang } = useI18n();
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState(start);
+  const [whenValid, setWhenValid] = useState(true);
   const [minutes, setMinutes] = useState(start.length > 10 ? 60 : 0);
   const [place, setPlace] = useState<PlaceValue>({ location: '', geo: null });
   const create = () => {
     const name = title.trim();
-    if (!name) return;
+    if (!name || !whenValid) return;
     const props = placeProps(place);
     const item =
       minutes === 0
@@ -779,7 +780,7 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
         <div className="new-event-fields">
           <label>
             <span className="muted small">{t('event.when')}</span>
-            <DateInput value={when} allowTime={minutes !== 0} onChange={(v) => v && setWhen(v)} />
+            <DateInput value={when} allowTime={minutes !== 0} onChange={(v) => v && setWhen(v)} onValidity={setWhenValid} />
           </label>
           <label>
             <span className="muted small">{t('calendar.duration')}</span>
@@ -796,7 +797,7 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
           <button className="button ghost" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button className="button primary" onClick={create} disabled={!title.trim()}>
+          <button className="button primary" onClick={create} disabled={!title.trim() || !whenValid}>
             {t('calendar.create')}
           </button>
         </div>
