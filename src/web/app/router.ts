@@ -18,10 +18,31 @@ function parse(hash: string): Route {
 
 let current = parse(location.hash);
 const listeners = new Set<() => void>();
+
+// Each history entry remembers how many app pages lie before it, so "back"
+// can stay inside the app (a reload keeps the count).
+const depthOf = (state: unknown): number | null => {
+  const depth = (state as { sbDepth?: unknown } | null)?.sbDepth;
+  return typeof depth === 'number' ? depth : null;
+};
+let depth = depthOf(history.state) ?? 0;
+if (depthOf(history.state) === null) history.replaceState({ ...(history.state ?? {}), sbDepth: depth }, '');
+
 window.addEventListener('hashchange', () => {
+  const known = depthOf(history.state);
+  if (known === null) {
+    depth += 1;
+    history.replaceState({ ...(history.state ?? {}), sbDepth: depth }, '');
+  } else depth = known;
   current = parse(location.hash);
   listeners.forEach((l) => l());
 });
+
+/** Go back to the previous app page, or to `fallback` when the app was opened on this one. */
+export function goBack(fallback: string): void {
+  if (depth > 0) history.back();
+  else navigate(fallback, true);
+}
 
 export function useRoute(): Route {
   return useSyncExternalStore(
@@ -36,7 +57,7 @@ export function useRoute(): Route {
 export function navigate(path: string, replace = false): void {
   const hash = '#' + path;
   if (replace) {
-    history.replaceState(null, '', hash);
+    history.replaceState({ sbDepth: depth }, '', hash);
     current = parse(hash);
     listeners.forEach((l) => l());
   } else if (location.hash !== hash) {
