@@ -116,6 +116,12 @@ export function pruneBackups(dir: string, keep: number, tz: string): string[] {
   return old.map((b) => b.name);
 }
 
+/** The full message behind a path-free one, for the server log. */
+export function detail(err: unknown): string {
+  const cause = (err as Error).cause;
+  return cause instanceof Error ? cause.message : (err as Error).message;
+}
+
 export interface BackupsOptions {
   dataDir: string;
   tz: string;
@@ -165,13 +171,43 @@ export class Backups {
     };
   }
 
-  /** Makes a backup now (also when one was made today), then removes old ones. */
+  /**
+   * Makes a backup now (also when one was made today), then removes old ones.
+   * Error messages leave out the folders' full paths (they reach the browser
+   * and the phone); the original error is the `cause`, for the server log.
+   */
   runNow(): BackupEntry {
     const config = this.config;
     if (!config || config.keep === 0) throw new Error('Automatic backups are off');
+    try {
+      return this.backUp(config);
+    } catch (err) {
+      throw new Error(this.withoutPaths((err as Error).message, config), { cause: err });
+    }
+  }
+
+  /** Replaces the data and backup folders (and any other absolute path) in a message. */
+  private withoutPaths(message: string, config: BackupConfig): string {
+    const roots: [string, string][] = [
+      [resolve(this.dataDir), 'the data folder'],
+      [config.dir, 'the backup folder'],
+      ...(config.copyDir ? ([[config.copyDir, 'the second backup folder']] as [string, string][]) : []),
+    ];
+    let out = message;
+    for (const [root, label] of roots.sort((a, b) => b[0].length - a[0].length)) {
+      for (const form of new Set([root, root.replaceAll('\\', '/')])) out = out.split(form).join(label);
+    }
+    return out.replace(/(?:[A-Za-z]:)?[\\/](?:[^\\/'"\s]+[\\/])+[^\\/'"\s]*/g, '…');
+  }
+
+  private backUp(config: BackupConfig): BackupEntry {
     mkdirSync(config.dir, { recursive: true });
+    // Several clicks in one second: move on to the next free second.
     let name = backupName(this.now(), this.tz);
-    if (existsSync(join(config.dir, name))) name = backupName(this.now() + 1000, this.tz); // two clicks in one second
+    for (let s = 1; existsSync(join(config.dir, name)); s++) {
+      if (s > 60) throw new Error('Too many backups in one minute; try again in a minute');
+      name = backupName(this.now() + s * 1000, this.tz);
+    }
     const target = join(config.dir, name);
     writeBackup(this.dataDir, target);
     pruneBackups(config.dir, config.keep, this.tz);
@@ -205,7 +241,7 @@ export class Backups {
     } catch (err) {
       this.error = (err as Error).message;
       this.failedAt = now;
-      this.log(`Automatic backup failed (next try in an hour): ${this.error}`);
+      this.log(`Automatic backup failed (next try in an hour): ${detail(err)}`);
       return false;
     }
   }

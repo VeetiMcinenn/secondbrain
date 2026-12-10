@@ -80,6 +80,7 @@ describe('items', () => {
     assert.ok(!existsSync(vaultFile('Notes/Temporary.md')));
     t.store.restore(item.id);
     assert.ok(existsSync(vaultFile('Notes/Temporary.md')));
+    t.store.remove(item.id);
     t.store.purge(item.id);
     assert.equal(t.store.get(item.id), null);
   });
@@ -89,6 +90,27 @@ describe('items', () => {
     const child = t.store.create({ type: 'task', title: 'Child', parentId: parent.id });
     t.store.remove(parent.id);
     assert.ok(t.store.get(child.id)!.deletedAt);
+  });
+
+  it('restoring a task brings back the subtasks deleted with it, not older ones', () => {
+    const parent = t.store.create({ type: 'task', title: 'Parent' });
+    const child = t.store.create({ type: 'task', title: 'Child', parentId: parent.id });
+    const grandchild = t.store.create({ type: 'task', title: 'Grandchild', parentId: child.id });
+    const earlier = t.store.create({ type: 'task', title: 'Deleted earlier', parentId: parent.id });
+    t.store.remove(earlier.id);
+    t.store.remove(parent.id);
+    t.store.restore(parent.id);
+    assert.equal(t.store.get(child.id)!.deletedAt, null);
+    assert.equal(t.store.get(grandchild.id)!.deletedAt, null);
+    assert.ok(existsSync(vaultFile('Tasks/Child.md')));
+    assert.ok(t.store.get(earlier.id)!.deletedAt, 'a subtask trashed on its own stays in the trash');
+  });
+
+  it('purges only items in the trash', () => {
+    const item = t.store.create({ title: 'Live note' });
+    assert.throws(() => t.store.purge(item.id), ConflictError);
+    assert.equal(t.store.get(item.id)!.deletedAt, null);
+    assert.ok(existsSync(vaultFile('Notes/Live note.md')));
   });
 
   it('captures into the inbox with tags from the text', () => {
@@ -190,6 +212,7 @@ describe('links', () => {
   it('turns links into ghosts when the target is purged', () => {
     const target = t.store.create({ title: 'Gone soon' });
     const source = t.store.create({ title: 'Source', body: '[[Gone soon]]' });
+    t.store.remove(target.id);
     t.store.purge(target.id);
     const [link] = t.store.linksFrom(source.id);
     assert.equal(link.targetId, null);
@@ -245,6 +268,59 @@ describe('edits made outside the app', () => {
     assert.equal(after.deletedAt, null);
     assert.equal(t.store.filePath(item.id), 'Notes/Final version.md');
     assert.equal(t.store.all().length, 1);
+  });
+
+  it('keeps a title that ends in a number in parentheses after an outside edit', () => {
+    const item = t.store.create({ title: 'Meeting notes (2)', body: 'original' });
+    const rel = t.store.filePath(item.id)!;
+    assert.equal(rel, 'Notes/Meeting notes (2).md');
+    writeFileSync(vaultFile(rel), read(rel) + '\nmore');
+    t.store.reconcile();
+    assert.equal(t.store.get(item.id)!.title, 'Meeting notes (2)');
+    // A counter added for a clashing name is still not part of the title.
+    t.store.create({ title: 'Ideas' });
+    const second = t.store.create({ title: 'ideas' });
+    writeFileSync(vaultFile('Notes/ideas (2).md'), read('Notes/ideas (2).md') + '\nmore');
+    t.store.reconcile();
+    assert.equal(t.store.get(second.id)!.title, 'ideas');
+  });
+
+  it('follows a renamed parent task without trashing its subtasks (file watcher)', () => {
+    const parent = t.store.create({ type: 'task', title: 'Renamed parent' });
+    const child = t.store.create({ type: 'task', title: 'Renamed child', parentId: parent.id });
+    const before = 'Tasks/Renamed parent.md';
+    renameSync(vaultFile(before), vaultFile('Tasks/Renamed parent v2.md'));
+    t.store.reconcilePaths([before, 'Tasks/Renamed parent v2.md']);
+    assert.equal(t.store.get(parent.id)!.title, 'Renamed parent v2');
+    assert.equal(t.store.get(child.id)!.deletedAt, null);
+    assert.ok(existsSync(vaultFile('Tasks/Renamed child.md')));
+    assert.equal(t.store.trash().length, 0);
+  });
+
+  it('brings subtasks back when a parent\'s rename arrives after its delete', () => {
+    const parent = t.store.create({ type: 'task', title: 'Split parent' });
+    const child = t.store.create({ type: 'task', title: 'Split child', parentId: parent.id });
+    renameSync(vaultFile('Tasks/Split parent.md'), vaultFile('Tasks/Split parent v2.md'));
+    t.store.reconcilePaths(['Tasks/Split parent.md']);
+    assert.ok(t.store.get(child.id)!.deletedAt);
+    t.store.reconcilePaths(['Tasks/Split parent v2.md']);
+    assert.equal(t.store.get(parent.id)!.deletedAt, null);
+    assert.equal(t.store.get(child.id)!.deletedAt, null);
+    assert.ok(existsSync(vaultFile('Tasks/Split child.md')));
+  });
+
+  it('the file watcher recreates files instead of deleting when many vanish at once', () => {
+    const paths: string[] = [];
+    for (let i = 0; i < 8; i++) paths.push(t.store.filePath(t.store.create({ title: `Moved ${i}` }).id)!);
+    for (const rel of paths) rmSync(vaultFile(rel));
+    const report = t.store.reconcilePaths(paths);
+    assert.equal(report.deleted, 0);
+    assert.equal(report.recreated, 8);
+    assert.equal(t.store.all().length, 8);
+    assert.ok(paths.every((rel) => existsSync(vaultFile(rel))));
+    // A few at a time still go to the trash.
+    rmSync(vaultFile(paths[0]));
+    assert.equal(t.store.reconcilePaths([paths[0]]).deleted, 1);
   });
 
   it('moves an item to the trash when its file is deleted', () => {

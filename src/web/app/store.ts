@@ -313,7 +313,8 @@ export class ClientStore {
     void this.track(id, async () => {
       try {
         await api('DELETE', `/api/items/${id}`);
-        toast(storeText.deleted(title), { action: { label: storeText.undo, run: () => this.restore(id) } });
+        // Undo brings the subtasks back too (the server restores them with the parent).
+        toast(storeText.deleted(title), { action: { label: storeText.undo, run: () => this.restore(id, [prev, ...subtasks]) } });
       } catch (err) {
         this.setLocal(prev, prevLinks);
         for (const s of subtasks) this.items.set(s.id, s);
@@ -322,14 +323,20 @@ export class ClientStore {
     });
   }
 
-  restore(id: string): void {
+  /**
+   * Bring an item back from the trash; the server also restores the subtasks
+   * deleted with it. `local` shows known copies right away (Undo).
+   */
+  restore(id: string, local: Item[] = []): void {
+    for (const item of local) this.items.set(item.id, item);
+    if (local.length) this.changed();
     void this.track(id, async () => {
       try {
         this.settle(await api<Saved>('POST', `/api/items/${id}/restore`));
-        void this.load();
       } catch (err) {
         this.fail(err);
       }
+      void this.load();
     });
   }
 

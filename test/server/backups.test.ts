@@ -147,6 +147,26 @@ describe('daily backups', () => {
     assert.equal(backups.info().count, 2);
   });
 
+  it('makes a backup for every click, however fast', () => {
+    const { backups } = make(() => at('2026-12-08T08:00:00Z'));
+    const names = [backups.runNow(), backups.runNow(), backups.runNow()].map((b) => b.name);
+    assert.equal(new Set(names).size, 3);
+    assert.equal(backups.info().count, 3);
+  });
+
+  it('leaves full paths out of error messages', () => {
+    const empty = tempDir('sb-nodb-');
+    try {
+      const backups = new Backups({ dataDir: empty, tz: TZ, config: { dir: join(out, 'main'), keep: 3, copyDir: null }, now: () => at('2026-12-08T08:00:00Z'), log: () => {} });
+      assert.throws(
+        () => backups.runNow(),
+        (err: Error) => !err.message.includes(empty) && !/[A-Za-z]:\\|\/.+\//.test(err.message) && /data folder/.test(err.message),
+      );
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+  });
+
   it('after a failure, reports it and waits an hour before trying again', () => {
     let now = at('2026-12-08T08:00:00Z');
     const { backups, logs } = make(() => now);
