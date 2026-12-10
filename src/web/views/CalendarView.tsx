@@ -1,7 +1,7 @@
 // Calendar: day, week, month and agenda views of events and tasks together.
 // Drag an entry to reschedule it, drag a task from the side list onto the
 // grid to reserve time for it, drag the bottom edge to change the length.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { addDays, addMinutesLocal, addMonths, isDate, isoWeek, minutesBetween, msToLocal, startOfWeek } from '../../core/time.ts';
 import type { Item } from '../../core/types.ts';
 import { useNow } from '../app/hooks.ts';
@@ -69,6 +69,26 @@ const isTaskEntry = (entry: CalEntry): boolean => (entry.kind === 'due' || entry
 function openEntry(entry: CalEntry): void {
   if (entry.external) openExternal(entry);
   else navigate(itemPath(entry.item.id));
+}
+
+/** Enter or Space on a focused entry opens it (not on the task checkbox inside it). */
+function openOnKey(entry: CalEntry) {
+  return (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    openEntry(entry);
+  };
+}
+
+/** What a screen reader says for an entry: title, day and time, calendar. */
+function entryLabel(entry: CalEntry, lang: Lang, allDay: string, repeatsLater: string): string {
+  const day = dayLabel(entry.start.slice(0, 10), lang, store.today());
+  const time = entry.allDay
+    ? allDay
+    : entry.kind === 'due'
+      ? timeLabel(entry.start, lang)
+      : `${timeLabel(entry.start, lang)}–${timeLabel(entry.end, lang)}`;
+  return [entry.item.title, `${day} ${time}`, entry.external?.name, entry.ghost ? repeatsLater : ''].filter(Boolean).join(', ');
 }
 
 /** Your own entries plus the events of calendar subscriptions, in order. */
@@ -408,6 +428,10 @@ function Block({
         e.stopPropagation();
         openEntry(entry);
       }}
+      tabIndex={0}
+      role="button"
+      aria-label={entryLabel(entry, lang, t('calendar.allDay'), t('calendar.repeatsLater'))}
+      onKeyDown={openOnKey(entry)}
       title={entry.ghost ? t('calendar.repeatsLater') : `${entry.item.title}${location ? ` · ${location}` : ''}${entry.external ? ` · ${entry.external.name}` : ''}`}
     >
       <div className="cal-block-line">
@@ -443,6 +467,10 @@ function Chip({ entry }: { entry: CalEntry }) {
         e.stopPropagation();
         openEntry(entry);
       }}
+      tabIndex={0}
+      role="button"
+      aria-label={entryLabel(entry, lang, t('calendar.allDay'), t('calendar.repeatsLater'))}
+      onKeyDown={openOnKey(entry)}
       title={entry.ghost ? t('calendar.repeatsLater') : `${entry.item.title}${entry.external ? ` · ${entry.external.name}` : ''}`}
     >
       {isTaskEntry(entry) && <TaskCheckbox task={entry.item} />}
@@ -690,10 +718,16 @@ export function AgendaRow({
       style={{ '--c': colorOf(entry) } as CSSProperties}
       aria-selected={selected}
       onMouseEnter={canHover ? onSelect : undefined}
+      onFocus={(e) => {
+        if (e.target === e.currentTarget) onSelect?.();
+      }}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a')) return;
         openEntry(entry);
       }}
+      tabIndex={0}
+      aria-label={entryLabel(entry, lang, t('calendar.allDay'), t('calendar.repeatsLater'))}
+      onKeyDown={openOnKey(entry)}
       ref={(el) => {
         if (selected) el?.scrollIntoView({ block: 'nearest' });
       }}
@@ -739,11 +773,12 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
   const { t, lang } = useI18n();
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState(start);
+  const [whenValid, setWhenValid] = useState(true);
   const [minutes, setMinutes] = useState(start.length > 10 ? 60 : 0);
   const [place, setPlace] = useState<PlaceValue>({ location: '', geo: null });
   const create = () => {
     const name = title.trim();
-    if (!name) return;
+    if (!name || !whenValid) return;
     const props = placeProps(place);
     const item =
       minutes === 0
@@ -779,7 +814,7 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
         <div className="new-event-fields">
           <label>
             <span className="muted small">{t('event.when')}</span>
-            <DateInput value={when} allowTime={minutes !== 0} onChange={(v) => v && setWhen(v)} />
+            <DateInput value={when} allowTime={minutes !== 0} onChange={(v) => v && setWhen(v)} onValidity={setWhenValid} />
           </label>
           <label>
             <span className="muted small">{t('calendar.duration')}</span>
@@ -796,7 +831,7 @@ function NewEventDialog({ start, onClose }: { start: string; onClose: () => void
           <button className="button ghost" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button className="button primary" onClick={create} disabled={!title.trim()}>
+          <button className="button primary" onClick={create} disabled={!title.trim() || !whenValid}>
             {t('calendar.create')}
           </button>
         </div>
