@@ -14,9 +14,26 @@ export class ApiError extends Error {
   }
 }
 
+/** Set while the page is being left, so last saves outlive it (see useDebounced). */
+let leaving = false;
+if (typeof window !== 'undefined') {
+  const leave = () => {
+    leaving = true;
+  };
+  // beforeunload too: Chrome drops requests started in pagehide when the page reloads.
+  window.addEventListener('beforeunload', leave);
+  window.addEventListener('pagehide', leave);
+  window.addEventListener('pageshow', () => {
+    leaving = false;
+  });
+}
+
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   // The server only accepts writes with a JSON body (a guard against cross-site forms).
   if (body === undefined && (method === 'POST' || method === 'PUT' || method === 'PATCH')) body = {};
+  const json = body === undefined ? undefined : JSON.stringify(body);
+  // keepalive lets a write finish after a reload or tab close (browsers cap its body at 64 kB).
+  const keepalive = method !== 'GET' && (leaving || document.visibilityState === 'hidden') && (json?.length ?? 0) < 60_000;
   let res: Response;
   try {
     res = await fetch(path, {
@@ -25,7 +42,8 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
         'x-client-id': CLIENT_ID,
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: json,
+      keepalive,
     });
   } catch {
     throw new ApiError(0, 'The Second Brain server is not reachable. Is it running?', null);
