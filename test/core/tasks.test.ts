@@ -34,6 +34,12 @@ describe('typing dates (fi/en)', () => {
     assert.equal(d('1.2.27')?.date, '2027-02-01');
     assert.equal(d('2026-12-24')?.date, '2026-12-24');
     assert.equal(d('31.2.'), null);
+    // 29.2. without a year waits for the next leap year that hasn't passed.
+    assert.equal(parseDateInput('29.2.', '2027-03-01')?.date, '2028-02-29');
+    assert.equal(parseDateInput('29.2.', '2027-12-01')?.date, '2028-02-29');
+    assert.equal(parseDateInput('29.2.', '2028-02-29')?.date, '2028-02-29');
+    assert.equal(parseDateInput('29.2.', '2028-03-01')?.date, '2032-02-29');
+    assert.equal(parseDateInput('29.2.2027', '2026-12-01'), null);
   });
 
   it('understands offsets', () => {
