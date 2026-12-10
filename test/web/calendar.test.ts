@@ -132,6 +132,13 @@ describe('drag and drop', () => {
       rrule: 'FREQ=WEEKLY;BYDAY=TU;UNTIL=20261219',
       exdates: [],
     });
+
+    // A monthly series dragged across a month boundary follows the new day.
+    const rent = make({ type: 'event', title: 'Rent', start: '2026-01-28T09:00', end: '2026-01-28T09:30', rrule: 'FREQ=MONTHLY;BYMONTHDAY=28' });
+    assert.equal(moveEntry(one(rent, '2026-01-28'), { date: '2026-02-02', minutes: 9 * 60 }, TZ, 'all')?.patch.rrule, 'FREQ=MONTHLY;BYMONTHDAY=2');
+    // A pattern that can't be moved as a rule is left as it is.
+    const twice = make({ type: 'event', title: 'Twice', start: '2026-12-01T09:00', end: '2026-12-01T09:30', rrule: 'FREQ=MONTHLY;BYMONTHDAY=1,15' });
+    assert.equal(moveEntry(one(twice, '2026-12-01'), { date: '2026-11-30', minutes: 9 * 60 }, TZ, 'all'), null);
   });
 
   it('postpones one occurrence of a recurring task without moving the pattern', () => {
@@ -194,6 +201,10 @@ describe('recurrence in words', () => {
       ['FREQ=MONTHLY;BYDAY=2TU', 'Every month on the second Tuesday', 'Joka kuukauden toinen tiistai'],
       ['FREQ=MONTHLY;BYDAY=-1FR', 'Every month on the last Friday', 'Joka kuukauden viimeinen perjantai'],
       ['FREQ=MONTHLY;BYMONTHDAY=15', 'Every month on day 15', 'Joka kuukauden 15. päivä'],
+      ['FREQ=MONTHLY;BYMONTHDAY=-1', 'Every month on the last day', 'Joka kuukauden viimeinen päivä'],
+      ['FREQ=MONTHLY;BYMONTHDAY=-2', 'Every month on the second to last day', 'Joka kuukauden toiseksi viimeinen päivä'],
+      ['FREQ=MONTHLY;BYDAY=-3MO', 'Every month on the third to last Monday', 'Joka kuukauden kolmanneksi viimeinen maanantai'],
+      ['FREQ=YEARLY;BYMONTHDAY=1', 'Every year (custom)', 'Joka vuosi (oma sääntö)', '2026-01-01'],
       ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 'Every month on the last weekday', 'Joka kuukauden viimeinen arkipäivä'],
       ['FREQ=YEARLY', 'Every year on 24.12.', 'Joka vuosi 24.12.', '2026-12-24'],
       ['FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'Every year on the last Sunday of March', 'Joka vuosi maaliskuun viimeinen sunnuntai'],
