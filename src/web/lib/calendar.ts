@@ -201,10 +201,16 @@ export function moveEntry(entry: CalEntry, target: DropTarget, tz: string, scope
       const days = diffDays(entry.key.slice(0, 10), start.slice(0, 10));
       const time = start.slice(10);
       const first = moved(entry, addDays(item.start.slice(0, 10), days) + time, tz);
+      let rrule: string;
+      try {
+        rrule = shiftRRule(item.rrule, days, first.start, tz);
+      } catch {
+        return null; // The moved pattern can't be written as a rule: leave the series as it is.
+      }
       return {
         patch: {
           ...first,
-          rrule: shiftRRule(item.rrule, days, tz),
+          rrule,
           exdates: item.exdates.map((x) => addDays(x.slice(0, 10), days) + time),
         },
       };

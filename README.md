@@ -153,7 +153,10 @@ Everything is reachable with one key or one click. Press `?` for the list.
 - **Repeating events and tasks**: pick *Every week on Tuesday*, *Every month
   on the last Friday* and so on, with an optional end date, or type any
   supported RFC 5545 rule. Moving one occurrence of a repeating event asks
-  whether to change only that one or the whole series. Ticking off a
+  whether to change only that one or the whole series; a whole monthly
+  series follows the day you drop it on (a pattern that can't be moved as
+  a rule, such as *on the 1st and 15th* across a month end, stays put).
+  Ticking off a
   repeating task moves it to its next date. Times stay on the wall clock
   across daylight saving changes (a 10:15 lecture stays at 10:15).
 - **Reminders**: add one or more (*15 min before*, *the day before at 9.00*,
