@@ -20,7 +20,7 @@ import { CommuteError, type CommuteService } from './commute.ts';
 import { eventsForDay, homeFromSettings, marginFromSettings } from '../core/commute.ts';
 import { isDate } from '../core/time.ts';
 import { loginLanguage, loginPage, SESSION_COOKIE, SESSION_DAYS, type RemoteAccess } from './remote.ts';
-import type { Backups } from './backups.ts';
+import { detail, type Backups } from './backups.ts';
 
 export interface AppOptions {
   store: Store;
@@ -112,6 +112,11 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new ValidationError('body', 'expected an object');
     return body as Record<string, unknown>;
   };
+  /** An item body from the browser: the server sets the timestamps itself. */
+  const itemFields = async (c: Context): Promise<Record<string, unknown>> => {
+    const { createdAt: _c, updatedAt: _u, completedAt: _d, ...fields } = await json(c);
+    return fields;
+  };
 
   app.get('/api/health', (c) => c.json({ ok: true, version, items: store.all().length }));
 
@@ -148,13 +153,13 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
   });
 
   app.post('/api/items', async (c) => {
-    const input = await json(c);
+    const input = await itemFields(c);
     const item = as(c, () => store.create(input));
     return c.json({ item, links: store.linksFrom(item.id) }, 201);
   });
 
   app.patch('/api/items/:id', async (c) => {
-    const patch = await json(c);
+    const patch = await itemFields(c);
     const item = as(c, () => store.update(c.req.param('id'), patch));
     return c.json({ item, links: store.linksFrom(item.id) });
   });
@@ -424,6 +429,7 @@ export function createApp({ store, port, staticDir, version = 'dev', subscriptio
       backups.runNow();
       return c.json(backups.info());
     } catch (err) {
+      console.error(`Backup failed: ${detail(err)}`);
       return c.json({ error: (err as Error).message }, 500);
     }
   });

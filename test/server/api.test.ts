@@ -63,6 +63,52 @@ describe('API items', () => {
     assert.equal(((await res.json()) as { field: string }).field, 'due');
   });
 
+  it('answers wrong field types with 400 and the field name', async () => {
+    const note = ((await (await send('POST', '/api/items', { type: 'note', title: 'Typed' })).json()) as { item: { id: string } }).item;
+    const cases: [string, string, Record<string, unknown>, string][] = [
+      ['POST', '/api/items', { type: 'note', title: 123 }, 'title'],
+      ['POST', '/api/items', { type: 'task', title: 'x', parentTitle: 5 }, 'parentTitle'],
+      ['POST', '/api/items', { type: 'note', title: 'x', status: 5 }, 'status'],
+      ['POST', '/api/items', { type: 'note', title: 'x', inbox: 'yes' }, 'inbox'],
+      ['POST', '/api/items', { type: 'note', title: 'x', tags: [1, null] }, 'tags'],
+      ['PATCH', `/api/items/${note.id}`, { title: 5 }, 'title'],
+    ];
+    for (const [method, path, body, field] of cases) {
+      const res = await send(method, path, body);
+      assert.equal(res.status, 400, `${method} ${JSON.stringify(body)}`);
+      assert.equal(((await res.json()) as { field: string }).field, field);
+    }
+    assert.equal(t.store.all().length, 1);
+  });
+
+  it('sets timestamps itself and ignores the client\'s', async () => {
+    const created = await send('POST', '/api/items', { type: 'event', title: 'Stamp', start: '2026-12-11T10:00', createdAt: 'yesterday', updatedAt: '9999-01-01T00:00:00Z' });
+    assert.equal(created.status, 201);
+    const { item } = (await created.json()) as { item: { id: string; createdAt: string; updatedAt: string } };
+    assert.ok(Number.isFinite(Date.parse(item.createdAt)) && item.createdAt.startsWith('2026-'));
+    assert.ok(item.updatedAt.startsWith('2026-'));
+    assert.equal((await send('PATCH', `/api/items/${item.id}`, { body: 'z', updatedAt: { a: 1 } })).status, 200);
+    const task = ((await (await send('POST', '/api/items', { type: 'task', title: 'Stamped task' })).json()) as { item: { id: string } }).item;
+    const done = (await (await send('PATCH', `/api/items/${task.id}`, { status: 'done', completedAt: 'whenever' })).json()) as { item: { completedAt: string } };
+    assert.ok(done.item.completedAt.startsWith('2026-'));
+    assert.equal((await send('GET', '/api/export/calendar.ics')).status, 200);
+  });
+
+  it('deletes forever only items in the trash, and restores subtasks with their parent', async () => {
+    const note = ((await (await send('POST', '/api/items', { type: 'note', title: 'Live purge', body: 'keep' })).json()) as { item: { id: string } }).item;
+    assert.equal((await send('DELETE', `/api/trash/${note.id}`)).status, 409);
+    assert.equal((await send('GET', `/api/items/${note.id}`)).status, 200);
+    assert.equal((await send('DELETE', `/api/items/${note.id}`)).status, 204);
+    assert.equal((await send('DELETE', `/api/trash/${note.id}`)).status, 204);
+
+    const parent = ((await (await send('POST', '/api/items', { type: 'task', title: 'Parent task' })).json()) as { item: { id: string } }).item;
+    const child = ((await (await send('POST', '/api/items', { type: 'task', title: 'Child task', parentId: parent.id })).json()) as { item: { id: string } }).item;
+    assert.equal((await send('DELETE', `/api/items/${parent.id}`)).status, 204);
+    assert.equal((await send('GET', `/api/items/${child.id}`)).status, 404);
+    assert.equal((await send('POST', `/api/items/${parent.id}/restore`, {})).status, 200);
+    assert.equal((await send('GET', `/api/items/${child.id}`)).status, 200);
+  });
+
   it('captures to the inbox and returns everything in bootstrap', async () => {
     assert.equal((await send('POST', '/api/capture', { text: 'Idea: weekly review on Fridays' })).status, 201);
     const boot = (await (await send('GET', '/api/bootstrap')).json()) as {
