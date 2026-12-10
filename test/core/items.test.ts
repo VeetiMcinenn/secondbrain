@@ -47,6 +47,42 @@ describe('building items', () => {
   });
 });
 
+describe('timestamps and field types', () => {
+  it('keeps valid ISO timestamps and replaces anything else', () => {
+    const kept = buildItem({ type: 'task', status: 'done', createdAt: '2026-11-01T09:00:00.000Z', completedAt: '2026-11-02T09:00:00Z' }, ID, NOW);
+    assert.equal(kept.createdAt, '2026-11-01T09:00:00.000Z');
+    assert.equal(kept.updatedAt, '2026-11-01T09:00:00.000Z');
+    assert.equal(kept.completedAt, '2026-11-02T09:00:00.000Z');
+    const bad = buildItem({ type: 'task', status: 'done', createdAt: 'yesterday', updatedAt: { a: 1 } as unknown as string, completedAt: 'whenever' }, ID, NOW);
+    assert.equal(bad.createdAt, NOW);
+    assert.equal(bad.updatedAt, NOW);
+    assert.equal(bad.completedAt, NOW);
+    const patched = applyPatch(bad, { status: 'todo', updatedAt: '2026-13-45T99:00:00Z' }, LATER);
+    assert.equal(patched.updatedAt, LATER);
+  });
+
+  it('rejects wrong types with the field name', () => {
+    const field = (fn: () => unknown): string => {
+      try {
+        fn();
+      } catch (err) {
+        assert.ok(err instanceof ValidationError);
+        return err.field;
+      }
+      return 'no error';
+    };
+    const asAny = (v: unknown) => v as never;
+    assert.equal(field(() => buildItem({ title: asAny(123) }, ID, NOW)), 'title');
+    assert.equal(field(() => buildItem({ title: 'x', parentTitle: asAny(5) }, ID, NOW)), 'parentTitle');
+    assert.equal(field(() => buildItem({ title: 'x', status: asAny(5) }, ID, NOW)), 'status');
+    assert.equal(field(() => buildItem({ title: 'x', inbox: asAny('yes') }, ID, NOW)), 'inbox');
+    assert.equal(field(() => buildItem({ title: 'x', tags: asAny([1, null]) }, ID, NOW)), 'tags');
+    const item = buildItem({ title: 'x' }, ID, NOW);
+    assert.equal(field(() => applyPatch(item, { title: asAny(5) }, LATER)), 'title');
+    assert.equal(field(() => applyPatch(item, { parentId: asAny(5) }, LATER)), 'parentId');
+  });
+});
+
 describe('patching items', () => {
   it('sets and clears completedAt with the status', () => {
     const task = buildItem({ type: 'task', title: 'T' }, ID, NOW);

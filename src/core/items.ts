@@ -33,10 +33,11 @@ function checkLocal(field: string, value: unknown): string | null {
 }
 
 function checkStatus(type: ItemType, value: unknown): string | null {
+  if (value !== null && value !== undefined && typeof value !== 'string') throw new ValidationError('status', 'expected text');
   const allowed = statusesFor(type);
   if (allowed.length === 0) return null;
   if (value === null || value === undefined || value === '') return DEFAULT_STATUS[type] ?? allowed[0];
-  if (typeof value !== 'string' || !allowed.includes(value)) {
+  if (!allowed.includes(value)) {
     throw new ValidationError('status', `"${String(value)}" is not valid for a ${type} (use ${allowed.join(', ')})`);
   }
   return value;
@@ -95,7 +96,42 @@ function checkProps(value: unknown): Record<string, unknown> {
 function checkTags(value: unknown): string[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new ValidationError('tags', 'expected a list');
-  return normalizeTags(value.map(String));
+  if (!value.every((v) => typeof v === 'string')) throw new ValidationError('tags', 'expected a list of text');
+  return normalizeTags(value);
+}
+
+function checkInbox(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== 'boolean') throw new ValidationError('inbox', 'expected true or false');
+  return value;
+}
+
+function checkTitle(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') throw new ValidationError('title', 'expected text');
+  return cleanTitle(value);
+}
+
+/** The parent is resolved by the store; only the types are checked here. */
+function checkParentFields(input: { parentId?: unknown; parentTitle?: unknown }): void {
+  for (const field of ['parentId', 'parentTitle'] as const) {
+    const value = input[field];
+    if (value !== undefined && value !== null && typeof value !== 'string') throw new ValidationError(field, 'expected text');
+  }
+}
+
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * A timestamp (createdAt, updatedAt, completedAt) from trusted input such as
+ * a vault file or an import, as UTC ISO. Anything that is not a valid ISO
+ * instant falls back, so a hand-typed value cannot break exports. The API
+ * never passes client values here (the server sets these fields).
+ */
+export function checkInstant(value: unknown, fallback: string): string {
+  if (typeof value !== 'string' || !ISO_INSTANT.test(value)) return fallback;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : fallback;
 }
 
 function checkRange(start: string | null, end: string | null): void {
@@ -125,7 +161,9 @@ export function buildItem(input: ItemInput, id: string, now: string): Item {
   checkRange(start, end);
   const status = checkStatus(type, input.status);
   const closed = status !== null && CLOSED_STATUSES.has(status);
-  const title = cleanTitle(input.title ?? '') || defaultTitle(type, start);
+  checkParentFields(input);
+  const title = checkTitle(input.title) || defaultTitle(type, start);
+  const createdAt = checkInstant(input.createdAt, now);
   return {
     id,
     type,
@@ -139,13 +177,13 @@ export function buildItem(input: ItemInput, id: string, now: string): Item {
     rrule: checkRRule(input.rrule),
     exdates: checkExdates(input.exdates),
     reminders: checkReminders(input.reminders),
-    inbox: input.inbox === true,
+    inbox: checkInbox(input.inbox),
     tags: checkTags(input.tags),
     props: checkProps(input.props),
     parentId: null,
-    createdAt: input.createdAt ?? now,
-    updatedAt: input.updatedAt ?? input.createdAt ?? now,
-    completedAt: closed ? (input.completedAt ?? now) : null,
+    createdAt,
+    updatedAt: checkInstant(input.updatedAt, createdAt),
+    completedAt: closed ? checkInstant(input.completedAt, now) : null,
     deletedAt: null,
   };
 }
@@ -167,9 +205,10 @@ export function applyPatch(item: Item, patch: ItemPatch, now: string): Item {
   const wasClosed = item.status !== null && CLOSED_STATUSES.has(item.status);
   const isClosed = status !== null && CLOSED_STATUSES.has(status);
   let completedAt = item.completedAt;
-  if (isClosed && !wasClosed) completedAt = patch.completedAt ?? now;
+  if (isClosed && !wasClosed) completedAt = checkInstant(patch.completedAt, now);
   if (!isClosed) completedAt = null;
-  let title = has('title') ? cleanTitle(patch.title ?? '') || item.title : item.title;
+  checkParentFields(patch);
+  let title = has('title') ? checkTitle(patch.title) || item.title : item.title;
   if (type === 'journal' && start) title = start.slice(0, 10);
   return {
     ...item,
@@ -184,10 +223,10 @@ export function applyPatch(item: Item, patch: ItemPatch, now: string): Item {
     rrule: has('rrule') ? checkRRule(patch.rrule) : item.rrule,
     exdates: has('exdates') ? checkExdates(patch.exdates) : item.exdates,
     reminders: has('reminders') ? checkReminders(patch.reminders) : item.reminders,
-    inbox: has('inbox') ? patch.inbox === true : item.inbox,
+    inbox: has('inbox') ? checkInbox(patch.inbox) : item.inbox,
     tags: has('tags') ? checkTags(patch.tags) : item.tags,
     props: has('props') ? checkProps(patch.props) : item.props,
-    updatedAt: patch.updatedAt ?? now,
+    updatedAt: checkInstant(patch.updatedAt, now),
     completedAt,
   };
 }
