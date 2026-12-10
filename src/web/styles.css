@@ -1618,6 +1618,13 @@ h3.danger {
   background: color-mix(in srgb, var(--c) 26%, var(--surface));
   z-index: 2;
 }
+.cal-block:focus-visible,
+.cal-chip:focus-visible,
+.agenda-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  z-index: 3;
+}
 .cal-block.kind-block,
 .cal-block.kind-due {
   background: var(--surface);
