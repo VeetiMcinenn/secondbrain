@@ -282,7 +282,12 @@ function datesInPeriod(rule: RRule, start: string, k: number): string[] {
       const y = sy + k * rule.interval;
       if (rule.byDay.length && !rule.byMonth.length && !rule.byMonthDay.length) dates = weekdaysOfYear(rule.byDay, y);
       else {
-        const months = rule.byMonth.length ? [...new Set(rule.byMonth)].sort((a, b) => a - b) : [sm];
+        // RFC 5545: without BYMONTH, BYMONTHDAY picks its days in every month of the year.
+        const months = rule.byMonth.length
+          ? [...new Set(rule.byMonth)].sort((a, b) => a - b)
+          : rule.byMonthDay.length
+            ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+            : [sm];
         dates = months.flatMap((m) => daysOfMonth(rule, y, m, sd));
       }
       break;
@@ -315,8 +320,48 @@ const MAX_EMPTY_PERIODS = 2000; // e.g. BYMONTH=2;BYMONTHDAY=30 never matches
 const MAX_PERIODS = 200_000;
 
 /**
- * Occurrences in chronological order. With `fromDate`, rules without COUNT
- * skip ahead to about that date (earlier occurrences may be left out).
+ * Running occurrence counts of COUNT rules, so a query far into a series can
+ * skip ahead without generating every earlier occurrence again.
+ * `before[k]` = occurrences produced before period k (the start counts as one).
+ */
+interface CountRun {
+  before: number[];
+  /** Consecutive empty periods at the end of `before`. */
+  empty: number;
+  /** The series has ended (COUNT reached or the rule stopped matching). */
+  ended: boolean;
+}
+const countRuns = new Map<string, CountRun>();
+const MAX_COUNT_RUNS = 500;
+
+/** Occurrences produced before period `k` of a COUNT rule, or null when the series ends before it. */
+function producedBefore(rule: RRule, text: string, start: string, k: number): number | null {
+  const count = rule.count ?? Infinity;
+  const plain = !rule.byDay.length && !rule.byMonthDay.length && !rule.byMonth.length && !rule.bySetPos.length;
+  // Plain daily and weekly rules have exactly one occurrence per period: the start, then one each.
+  if (plain && (rule.freq === 'DAILY' || rule.freq === 'WEEKLY')) return Math.max(1, k) < count ? Math.max(1, k) : null;
+  const id = `${start}|${text}`;
+  let run = countRuns.get(id);
+  if (!run) {
+    if (countRuns.size >= MAX_COUNT_RUNS) countRuns.clear();
+    run = { before: [1], empty: 0, ended: false };
+    countRuns.set(id, run);
+  }
+  while (run.before.length <= k && !run.ended) {
+    const j = run.before.length - 1;
+    const n = datesInPeriod(rule, start, j).filter((date) => date > start).length;
+    const total = run.before[j] + n;
+    run.empty = n === 0 ? run.empty + 1 : 0;
+    if (total >= count || run.empty > MAX_EMPTY_PERIODS || run.before.length >= MAX_PERIODS) run.ended = true;
+    else run.before.push(total);
+  }
+  return k < run.before.length ? run.before[k] : null;
+}
+
+/**
+ * Occurrences in chronological order. With `fromDate`, the expansion skips
+ * ahead to about that date (earlier occurrences may be left out); COUNT rules
+ * count the skipped periods (cached per rule).
  * The first occurrence is always the series start, as in RFC 5545; exdates
  * are left out but still count towards COUNT.
  */
@@ -335,8 +380,13 @@ export function* occurrences(series: Series, fromDate?: string, tz: string = DEF
   const afterUntil = (key: string): boolean =>
     until !== null && (until.length <= 10 || key.length <= 10 ? key.slice(0, 10) > until.slice(0, 10) : key > until);
 
-  let k = rule.count === null && fromDate ? Math.max(0, periodIndex(rule, start, fromDate) - 1) : 0;
+  let k = fromDate ? Math.max(0, periodIndex(rule, start, fromDate) - 1) : 0;
   let produced = 0;
+  if (k > 0 && rule.count !== null) {
+    const before = producedBefore(rule, series.rrule, start, k);
+    if (before === null) return;
+    produced = before;
+  }
   if (k === 0) {
     const first = make(start);
     if (afterUntil(first.key)) return;
@@ -394,20 +444,53 @@ export function nextOccurrenceAfter(series: Series, afterDate: string, tz: strin
 
 const shiftLocal = (value: string, days: number): string => addDays(value.slice(0, 10), days) + value.slice(10);
 
-/** Shift a rule's weekdays, month days and end by whole days (used when a whole series is moved). */
-export function shiftRRule(rrule: string, days: number, tz: string = DEFAULT_TZ): string {
+/**
+ * The rule for a whole series moved by `days`, so that its new first
+ * occurrence is `newStart`. Plain weekdays shift along; a month day or a
+ * numbered weekday (2TU, -1FR) is worked out again from the new date, so
+ * "monthly on the 28th" dragged to the 2nd becomes "monthly on the 2nd".
+ * Throws RRuleError when the moved pattern cannot be written as a rule
+ * (several month days or numbered weekdays crossing a month boundary).
+ */
+export function shiftRRule(rrule: string, days: number, newStart: string, tz: string = DEFAULT_TZ): string {
   if (!days) return rrule;
   const rule = parseRRule(rrule, tz);
-  const d = ((days % 7) + 7) % 7;
-  return formatRRule(
-    {
-      ...rule,
-      byDay: rule.byDay.map((b) => ({ ...b, day: ((b.day - 1 + d) % 7) + 1 })),
-      byMonthDay: rule.byMonthDay.map((md) => (md > 0 ? Math.min(31, Math.max(1, md + days)) : Math.max(-31, Math.min(-1, md + days)))),
-      until: rule.until ? shiftLocal(rule.until, days) : null,
-    },
-    tz,
-  );
+  const date = newStart.slice(0, 10);
+  const [y, m, d] = ymd(date);
+  const [, oldMonth] = ymd(addDays(date, -days));
+  const dim = daysInMonth(y, m);
+  const shiftDay = ((days % 7) + 7) % 7;
+  const refuse = (): never => {
+    throw new RRuleError('this repeat pattern cannot be moved by dragging; edit the rule instead');
+  };
+
+  if (rule.bySetPos.length) refuse();
+  let byDay = rule.byDay;
+  if (byDay.some((b) => b.n !== 0)) {
+    if (byDay.length !== 1 || rule.byMonthDay.length || (rule.freq === 'YEARLY' && rule.byMonth.length !== 1)) refuse();
+    // Near the month's end, count from the end when the rule did (-1FR = last Friday); a 5th weekday becomes "last".
+    const fromEnd = -Math.ceil((dim - d + 1) / 7);
+    const fromStart = Math.ceil(d / 7);
+    byDay = [{ day: weekday(date), n: (byDay[0].n < 0 && fromEnd >= -2) || fromStart === 5 ? fromEnd : fromStart }];
+  } else {
+    byDay = byDay.map((b) => ({ ...b, day: ((b.day - 1 + shiftDay) % 7) + 1 }));
+  }
+
+  let byMonthDay = rule.byMonthDay;
+  if (byMonthDay.length === 1) {
+    const fromEnd = d - dim - 1;
+    byMonthDay = [byMonthDay[0] < 0 && fromEnd >= -7 ? fromEnd : d];
+  } else if (byMonthDay.length > 1) {
+    byMonthDay = byMonthDay.map((md) => md + days);
+    if (byMonthDay.some((md, i) => Math.sign(md) !== Math.sign(rule.byMonthDay[i]) || Math.abs(md) > 28)) refuse();
+  }
+
+  let byMonth = rule.byMonth;
+  if (rule.freq === 'YEARLY' && m !== oldMonth && byMonth.length) {
+    if (byMonth.length > 1) refuse();
+    byMonth = [m];
+  }
+  return formatRRule({ ...rule, byDay, byMonthDay, byMonth, until: rule.until ? shiftLocal(rule.until, days) : null }, tz);
 }
 
 /**

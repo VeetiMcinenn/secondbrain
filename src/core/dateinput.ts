@@ -82,14 +82,16 @@ function parseDatePart(text: string, today: string): string | null {
     const m = Number(dm[2]);
     let y = dm[3] ? Number(dm[3]) : Number(today.slice(0, 4));
     if (dm[3] && dm[3].length === 2) y += 2000;
-    let date = `${y}-${pad(m)}-${pad(d)}`;
-    if (!isDate(date)) return null;
-    // Without a year, a date that has passed means next year.
-    if (!dm[3] && date < today) {
-      date = `${y + 1}-${pad(m)}-${pad(d)}`;
-      if (!isDate(date)) return null;
+    if (dm[3]) {
+      const date = `${y}-${pad(m)}-${pad(d)}`;
+      return isDate(date) ? date : null;
     }
-    return date;
+    // Without a year: the next such date that hasn't passed (29.2. waits for a leap year).
+    for (let year = y; year <= y + 8; year++) {
+      const date = `${year}-${pad(m)}-${pad(d)}`;
+      if (isDate(date) && date >= today) return date;
+    }
+    return null;
   }
   return null;
 }

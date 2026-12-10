@@ -33,10 +33,10 @@ export function TodayTimeline() {
   const commuteOn = tripsOn && s.commute.enabled && !!home;
   const refresh = commuteRefresh(home, s.settings.commuteMargin, s.version);
   const todays = useCommuteDay(commuteOn ? today : null, refresh);
-  const tl = useMemo(() => buildTimeline({ entries, trips: todays.day?.trips ?? [], date: today, nowLocal }), [entries, todays.day, today, nowLocal]);
+  const tl = useMemo(() => buildTimeline({ entries, trips: todays.day?.trips ?? [], date: today, nowLocal, tz: s.tz }), [entries, todays.day, today, nowLocal, s.tz]);
   const tomorrows = useCommuteDay(commuteOn && !tl.ahead ? tomorrow : null, refresh);
   const next = useMemo(
-    () => (tl.ahead ? null : buildTimeline({ entries, trips: tomorrows.day?.trips ?? [], date: tomorrow, nowLocal: `${tomorrow}T00:00`, free: false })),
+    () => (tl.ahead ? null : buildTimeline({ entries, trips: tomorrows.day?.trips ?? [], date: tomorrow, nowLocal: `${tomorrow}T00:00`, free: false, tz: s.tz })),
     [tl.ahead, entries, tomorrows.day, tomorrow],
   );
   const [showEarlier, setShowEarlier] = useState(false);

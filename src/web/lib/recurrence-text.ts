@@ -31,13 +31,28 @@ function every(unit: 'day' | 'week' | 'month' | 'year', n: number, lang: Lang): 
   return n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`;
 }
 
+/** Finnish "n:nneksi" for counting from the end: toiseksi, kolmanneksi … viimeinen. */
+const NTH_LAST_FI: Record<number, string> = { 2: 'toiseksi', 3: 'kolmanneksi', 4: 'neljänneksi', 5: 'viidenneksi' };
+
+/** "first", "last", "third to last" / "ensimmäinen", "viimeinen", "kolmanneksi viimeinen". */
+function ordinal(n: number, lang: Lang): string {
+  const fixed = (lang === 'fi' ? ORD_FI : ORD_EN)[n];
+  if (fixed) return fixed;
+  if (n < 0) {
+    const k = -n;
+    if (lang === 'fi') return `${NTH_LAST_FI[k] ?? `${k}.`} viimeinen`;
+    const suffix = k % 10 === 1 && k % 100 !== 11 ? 'st' : k % 10 === 2 && k % 100 !== 12 ? 'nd' : k % 10 === 3 && k % 100 !== 13 ? 'rd' : 'th';
+    return `${ORD_EN[k] ?? `${k}${suffix}`} to last`;
+  }
+  return lang === 'fi' ? `${n}.` : `#${n}`;
+}
+
 function nthDay(n: number, day: number, lang: Lang): string {
-  const ord = (lang === 'fi' ? ORD_FI : ORD_EN)[n] ?? (lang === 'fi' ? `${n}.` : `#${n}`);
-  return `${ord} ${(lang === 'fi' ? DAY_FI : DAY_EN)[day - 1]}`;
+  return `${ordinal(n, lang)} ${(lang === 'fi' ? DAY_FI : DAY_EN)[day - 1]}`;
 }
 
 function monthDay(md: number, lang: Lang): string {
-  if (md === -1) return lang === 'fi' ? 'viimeinen päivä' : 'the last day';
+  if (md < 0) return lang === 'fi' ? `${ordinal(md, lang)} päivä` : `the ${ordinal(md, lang)} day`;
   return lang === 'fi' ? `${md}. päivä` : `day ${md}`;
 }
 
@@ -91,7 +106,7 @@ export function describeRRule(rrule: string, lang: Lang, start?: string | null):
       if (rule.byDay.length === 1 && rule.byDay[0].n !== 0 && month && !rule.byMonthDay.length && simple) {
         const nth = nthDay(rule.byDay[0].n, rule.byDay[0].day, lang);
         text += fi ? ` ${MONTH_FI[month - 1]} ${nth}` : ` on the ${nth} of ${MONTH_EN[month - 1]}`;
-      } else if (!rule.byDay.length && rule.byMonth.length <= 1 && rule.byMonthDay.length <= 1 && month && simple) {
+      } else if (!rule.byDay.length && rule.byMonth.length <= 1 && rule.byMonthDay.length <= 1 && (rule.byMonth.length || !rule.byMonthDay.length) && month && simple) {
         const day = rule.byMonthDay[0] ?? (date ? Number(date.slice(8, 10)) : null);
         if (day && day > 0) text += fi ? ` ${day}.${month}.` : ` on ${day}.${month}.`;
       } else text += fi ? ' (oma sääntö)' : ' (custom)';

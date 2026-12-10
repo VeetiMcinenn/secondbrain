@@ -92,8 +92,8 @@ export function StatusChip() {
   const tripsOn = useTodayOption('opt:trips');
   const commute = useCachedCommuteDay(tripsOn && s.commute.enabled ? today : null);
   const up = useMemo(
-    () => nextUp(buildTimeline({ entries, trips: commute?.trips ?? [], date: today, nowLocal, free: false }), nowLocal),
-    [entries, commute, today, nowLocal],
+    () => nextUp(buildTimeline({ entries, trips: commute?.trips ?? [], date: today, nowLocal, free: false, tz: s.tz }), nowLocal, s.tz),
+    [entries, commute, today, nowLocal, s.tz],
   );
   if (!up) return null;
   const href = `#/calendar/day/${today}`;

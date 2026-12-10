@@ -4,6 +4,7 @@ import {
   advanceRecurringTask,
   formatRRule,
   nextOccurrenceAfter,
+  occurrences,
   occurrencesBetween,
   parseRRule,
   pinRRule,
@@ -13,7 +14,7 @@ import {
   type Series,
 } from '../../src/core/recurrence.ts';
 import { buildItem } from '../../src/core/items.ts';
-import { localToMs, minutesBetween } from '../../src/core/time.ts';
+import { addDays, localToMs, minutesBetween } from '../../src/core/time.ts';
 import type { Item, ItemInput } from '../../src/core/types.ts';
 
 const TZ = 'Europe/Helsinki';
@@ -97,6 +98,17 @@ describe('expanding rules', () => {
       '2028-02-29',
       '2032-02-29',
       '2036-02-29',
+    ]);
+    // Without BYMONTH, a yearly BYMONTHDAY picks that day in every month (RFC 5545).
+    assert.deepEqual(starts({ start: '2026-01-01', end: null, rrule: 'FREQ=YEARLY;BYMONTHDAY=1;COUNT=3' }, '2026-01-01', '2026-12-31'), [
+      '2026-01-01',
+      '2026-02-01',
+      '2026-03-01',
+    ]);
+    assert.deepEqual(starts({ start: '2026-01-31', end: null, rrule: 'FREQ=YEARLY;BYMONTHDAY=-1' }, '2026-01-01', '2026-03-31'), [
+      '2026-01-31',
+      '2026-02-28',
+      '2026-03-31',
     ]);
   });
 
@@ -186,10 +198,70 @@ describe('daylight saving time (Europe/Helsinki)', () => {
   });
 });
 
+describe('COUNT rules far from their start', () => {
+  const rules = [
+    'FREQ=DAILY;COUNT=10000',
+    'FREQ=DAILY;INTERVAL=3;BYDAY=MO,FR;COUNT=900',
+    'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=600',
+    'FREQ=MONTHLY;BYDAY=-1FR;COUNT=120',
+    'FREQ=MONTHLY;BYMONTHDAY=31;COUNT=50',
+    'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;COUNT=5',
+  ];
+
+  it('skips ahead and still ends at the right occurrence', () => {
+    for (const rrule of rules) {
+      const series: Series = { start: '2000-01-01T09:00', end: '2000-01-01T10:00', rrule, exdates: ['2000-01-03T09:00'] };
+      const all = [...occurrences(series, undefined, TZ)];
+      const last = all[all.length - 1].start.slice(0, 10);
+      for (const [from, to] of [
+        [addDays(last, -40), addDays(last, 40)],
+        [addDays(last, -400), addDays(last, -300)],
+        [addDays(last, 1), addDays(last, 500)],
+      ]) {
+        const expected = all.filter((o) => o.start.slice(0, 10) >= from && o.start.slice(0, 10) <= to).map((o) => o.start);
+        assert.deepEqual(starts(series, from, to), expected, `${rrule} ${from}…${to}`);
+      }
+    }
+    assert.deepEqual(starts({ start: '2000-01-01T09:00', end: null, rrule: 'FREQ=DAILY;COUNT=10000' }, '2027-05-17', '2027-05-20'), ['2027-05-17T09:00', '2027-05-18T09:00']);
+  });
+
+  it('costs about as much as a rule without COUNT', () => {
+    const t = performance.now();
+    for (let i = 0; i < 50; i++) {
+      for (const rrule of rules) occurrencesBetween({ start: `2000-01-0${(i % 9) + 1}T09:00`, end: null, rrule }, '2027-01-01', '2027-01-31', TZ);
+    }
+    const items = Array.from({ length: 200 }, (_, i) =>
+      buildItem({ type: 'event', title: 'Daily', start: '2000-01-01T09:00', end: '2000-01-01T10:00', rrule: 'FREQ=DAILY;COUNT=10000', reminders: [10] }, `01ke${String(i).padStart(22, '0')}`, '2026-12-01T00:00:00.000Z'),
+    );
+    remindersBetween(items, localToMs('2027-01-05T08:50', TZ), localToMs('2027-01-05T08:51', TZ), TZ);
+    assert.ok(performance.now() - t < 3000, `took ${Math.round(performance.now() - t)} ms`);
+  });
+});
+
 describe('editing recurring items', () => {
   it('shifts weekdays and the end when a series moves', () => {
-    assert.equal(shiftRRule('FREQ=WEEKLY;BYDAY=TU,TH', 1, TZ), 'FREQ=WEEKLY;BYDAY=WE,FR');
-    assert.equal(shiftRRule('FREQ=WEEKLY;BYDAY=MO;UNTIL=20261218', -2, TZ), 'FREQ=WEEKLY;BYDAY=SA;UNTIL=20261216');
+    assert.equal(shiftRRule('FREQ=WEEKLY;BYDAY=TU,TH', 1, '2026-12-09', TZ), 'FREQ=WEEKLY;BYDAY=WE,FR');
+    assert.equal(shiftRRule('FREQ=WEEKLY;BYDAY=MO;UNTIL=20261218', -2, '2026-12-05', TZ), 'FREQ=WEEKLY;BYDAY=SA;UNTIL=20261216');
+  });
+
+  it('works out month days and numbered weekdays again from the new start', () => {
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYMONTHDAY=28', 5, '2026-02-02T09:00', TZ), 'FREQ=MONTHLY;BYMONTHDAY=2');
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYMONTHDAY=1', -1, '2026-01-31', TZ), 'FREQ=MONTHLY;BYMONTHDAY=31');
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYMONTHDAY=-1', -1, '2026-01-30', TZ), 'FREQ=MONTHLY;BYMONTHDAY=-2');
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYDAY=1MO', 1, '2026-09-08', TZ), 'FREQ=MONTHLY;BYDAY=2TU');
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYDAY=4TH', 1, '2026-12-25', TZ), 'FREQ=MONTHLY;BYDAY=4FR');
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYDAY=4FR', 7, '2026-01-30', TZ), 'FREQ=MONTHLY;BYDAY=-1FR');
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYDAY=-1FR', -7, '2026-12-18', TZ), 'FREQ=MONTHLY;BYDAY=-2FR');
+    assert.equal(shiftRRule('FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 7, '2027-04-04', TZ), 'FREQ=YEARLY;BYMONTH=4;BYDAY=1SU');
+    assert.equal(shiftRRule('FREQ=MONTHLY;BYMONTHDAY=1,15', 1, '2026-12-02', TZ), 'FREQ=MONTHLY;BYMONTHDAY=2,16');
+    // The dragged series now repeats on the day it was dropped on, in every month.
+    assert.deepEqual(starts({ start: '2026-02-02T09:00', end: null, rrule: shiftRRule('FREQ=MONTHLY;BYMONTHDAY=28', 5, '2026-02-02', TZ) }, '2026-02-01', '2026-04-30'), [
+      '2026-02-02T09:00',
+      '2026-03-02T09:00',
+      '2026-04-02T09:00',
+    ]);
+    assert.throws(() => shiftRRule('FREQ=MONTHLY;BYMONTHDAY=1,15', -1, '2026-11-30', TZ), RRuleError);
+    assert.throws(() => shiftRRule('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 1, '2027-01-01', TZ), RRuleError);
   });
 
   it('pins the implicit day so one occurrence can move alone', () => {
