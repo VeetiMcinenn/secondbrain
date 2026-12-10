@@ -1037,6 +1037,9 @@ li.create .picker-label {
 .modal.wide {
   width: min(760px, 100%);
 }
+.modal:focus {
+  outline: none;
+}
 .modal-body {
   padding: 20px 24px;
 }

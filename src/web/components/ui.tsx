@@ -1,12 +1,41 @@
 // Small shared building blocks: modal dialog, toasts, item rows and links.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Item } from '../../core/types.ts';
 import { useI18n } from '../app/i18n.ts';
 import { itemPath, navigate } from '../app/router.ts';
 import { dismiss, useToasts } from '../app/toasts.ts';
+import { FOCUSABLE, trapTarget } from '../lib/focus.ts';
 import { itemLabel } from '../lib/format.ts';
 import { Icon, TYPE_ICON } from './Icon.tsx';
 
+/** Open dialogs, the topmost last: only it handles Escape and Tab. */
+const modals: HTMLElement[] = [];
+/** Page parts made inert while a dialog is open. */
+const inerted = new Set<Element>();
+
+/** Make everything except the topmost dialog inert (no clicks, focus or screen reader). */
+function syncInert(): void {
+  for (const el of inerted) el.removeAttribute('inert');
+  inerted.clear();
+  const top = modals[modals.length - 1];
+  if (!top) return;
+  for (const child of Array.from(document.body.children)) {
+    if (child === top || child.tagName === 'SCRIPT' || child.hasAttribute('inert')) continue;
+    child.setAttribute('inert', '');
+    inerted.add(child);
+  }
+}
+
+function focusables(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.getClientRects().length > 0);
+}
+
+/**
+ * A modal dialog, rendered at the end of <body>. Focus moves into it and stays
+ * there (Tab and Shift+Tab cycle, the page behind is inert), Escape closes the
+ * topmost dialog, and focus goes back to where it was on close.
+ */
 export function Modal({
   onClose,
   label,
@@ -20,28 +49,48 @@ export function Modal({
   wide?: boolean;
   top?: boolean;
 }) {
+  const backdrop = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Read while rendering: by the time effects run, autoFocus has already moved focus inside.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
+    const layer = backdrop.current;
+    const dialog = ref.current;
+    if (!layer || !dialog) return;
+    modals.push(layer);
+    syncInert();
+    if (!dialog.contains(document.activeElement)) (focusables(dialog)[0] ?? dialog).focus();
     const onKey = (e: KeyboardEvent) => {
+      if (modals[modals.length - 1] !== layer) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        close.current();
+      } else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const list = focusables(dialog);
+        const target = trapTarget(list.indexOf(document.activeElement as HTMLElement), list.length, e.shiftKey);
+        if (target === null) return;
+        e.preventDefault();
+        (target < 0 ? dialog : list[target]).focus();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      previous?.focus?.();
+      modals.splice(modals.indexOf(layer), 1);
+      syncInert();
+      if (opener?.isConnected) opener.focus();
     };
-  }, [onClose]);
-  return (
-    <div className={`modal-backdrop${top ? ' top' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={label}>
+  }, []);
+  return createPortal(
+    <div ref={backdrop} className={`modal-backdrop${top ? ' top' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
