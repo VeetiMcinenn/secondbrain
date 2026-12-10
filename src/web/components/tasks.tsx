@@ -233,7 +233,7 @@ export function DueDialog({ task, onClose }: { task: Item; onClose: () => void }
 }
 
 /** "Add a task…" with quick-add syntax: @date #tag !1. */
-export function QuickAddTask({ defaults = {}, placeholder }: { defaults?: ItemInput; placeholder?: string }) {
+export function QuickAddTask({ defaults = {}, placeholder, autoFocus = false }: { defaults?: ItemInput; placeholder?: string; autoFocus?: boolean }) {
   const { t } = useI18n();
   const [text, setText] = useState('');
   const today = store.today();
@@ -255,6 +255,7 @@ export function QuickAddTask({ defaults = {}, placeholder }: { defaults?: ItemIn
       <Icon name="plus" size={16} />
       <input
         value={text}
+        autoFocus={autoFocus}
         placeholder={placeholder ?? t('task.addPlaceholder')}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {

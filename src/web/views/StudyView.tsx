@@ -95,7 +95,7 @@ function CourseCard({ summary, today }: { summary: CourseSummary; today: string 
           </button>
         </div>
       )}
-      {adding && <QuickAddTask defaults={{ parentId: course.id }} placeholder={t('study.taskPlaceholder')} />}
+      {adding && <QuickAddTask defaults={{ parentId: course.id }} placeholder={t('study.taskPlaceholder')} autoFocus />}
       {exam && <ExamDialog course={course} onClose={() => setExam(false)} />}
     </li>
   );
