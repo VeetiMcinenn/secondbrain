@@ -514,7 +514,9 @@ Problems 1–4, show the recurrence for problem 3.
   is also a valid [Obsidian](https://obsidian.md) vault.
 - **Edits outside the app are picked up.** Change a file, add a new one,
   rename or delete one: the app imports it (live while running, and at
-  startup). If a file and the database disagree, the file wins.
+  startup). If a file and the database disagree, the file wins. A deleted
+  file moves its item to the trash, but if more than 5 files vanish at once
+  (a folder moved away), the app writes them again instead.
 - **The vault alone is enough.** `npm run reindex` rebuilds the database from
   the markdown files (the old database is kept as a backup).
 - Times are wall-clock times in your home zone (Europe/Helsinki by default),

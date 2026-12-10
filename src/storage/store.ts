@@ -143,7 +143,11 @@ const ITEM_SELECT = `SELECT i.*, (SELECT l.target_id FROM links l WHERE l.source
 function titleFromFile(rel: string, fmTitle: string | null): string {
   const file = rel.split('/').at(-1)!.replace(/\.md$/i, '');
   const base = file.replace(/ \(\d+\)$/, '');
-  if (fmTitle && safeFileName(fmTitle).toLowerCase() === base.toLowerCase()) return fmTitle;
+  if (fmTitle) {
+    // " (2)" may be a duplicate-name counter or part of the real title ("Meeting notes (2)").
+    const name = safeFileName(fmTitle).toLowerCase();
+    if (name === file.toLowerCase() || name === base.toLowerCase()) return fmTitle;
+  }
   return base;
 }
 
@@ -311,6 +315,7 @@ export class Store extends EventEmitter {
     this.mutate(() => this.applyRemove(id));
   }
 
+  /** Bring an item back from the trash, with the subtasks that were deleted together with it. */
   restore(id: string): Item {
     return this.mutate(() => {
       const item = this.get(id);
@@ -319,20 +324,17 @@ export class Store extends EventEmitter {
       if (item.type === 'journal' && item.start && this.journalFor(item.start)) {
         throw new ConflictError(`A journal for ${item.start} already exists`);
       }
-      this.db.prepare('UPDATE items SET deleted_at = NULL WHERE id = ?').run(id);
-      const restored = this.require(id);
-      this.syncDerived(restored);
-      this.resolveGhosts(restored);
-      this.markDirty(id);
-      return restored;
+      this.applyRestore(item);
+      return this.require(id);
     });
   }
 
-  /** Delete permanently. Links pointing here from bodies become ghost links again. */
+  /** Delete permanently (only items in the trash). Links pointing here from bodies become ghost links again. */
   purge(id: string): void {
     this.mutate(() => {
       const item = this.get(id);
       if (!item) throw new NotFoundError(`Item ${id}`);
+      if (!item.deletedAt) throw new ConflictError(`Item ${id} is not in the trash`);
       const ghostKey = '?' + titleKey(item.title);
       const sources = this.db.prepare('SELECT DISTINCT source_id FROM links WHERE target_id = ?').all(id);
       this.db
@@ -611,9 +613,10 @@ export class Store extends EventEmitter {
     return this.require(id);
   }
 
-  private applyRemove(id: string): void {
+  /** Trash an item; subtasks of a task go with it, stamped with the same time so restore can find them. */
+  private applyRemove(id: string, at: string = this.now()): void {
     const item = this.require(id);
-    this.db.prepare('UPDATE items SET deleted_at = ? WHERE id = ?').run(this.now(), id);
+    this.db.prepare('UPDATE items SET deleted_at = ? WHERE id = ?').run(at, id);
     this.db.prepare('DELETE FROM items_fts WHERE item_id = ?').run(id);
     this.db.prepare('DELETE FROM items_trigram WHERE item_id = ?').run(id);
     const file = this.filePath(id);
@@ -627,8 +630,27 @@ export class Store extends EventEmitter {
       this.markDirty(row.source_id as string);
     }
     if (item.type === 'task') {
-      for (const child of this.children(id)) if (child.type === 'task') this.applyRemove(child.id);
+      for (const child of this.children(id)) if (child.type === 'task') this.applyRemove(child.id, at);
     }
+  }
+
+  /** Undo applyRemove: the item and the subtasks trashed in the same delete. */
+  private applyRestore(item: Item): void {
+    const children =
+      item.type === 'task' && item.deletedAt
+        ? this.db
+            .prepare(
+              `${ITEM_SELECT} WHERE i.deleted_at = ? AND i.type = 'task' AND i.id IN (SELECT source_id FROM links WHERE type = 'parent' AND target_id = ?)`,
+            )
+            .all(item.deletedAt, item.id)
+            .map(rowToItem)
+        : [];
+    this.db.prepare('UPDATE items SET deleted_at = NULL WHERE id = ?').run(item.id);
+    const restored = this.require(item.id);
+    this.syncDerived(restored);
+    this.resolveGhosts(restored);
+    this.markDirty(item.id);
+    for (const child of children) this.applyRestore(child);
   }
 
   private insertRow(item: Item): void {
@@ -916,19 +938,10 @@ export class Store extends EventEmitter {
         )
         .all()
         .filter((r) => !present.has(r.path_key as string));
-      if (missing.length <= MAX_AUTO_DELETE) {
-        for (const row of missing) {
-          this.db.prepare('DELETE FROM item_files WHERE item_id = ?').run(row.item_id as string);
-          this.applyRemove(row.item_id as string);
-          report.deleted++;
-        }
-      } else {
-        for (const row of missing) {
-          this.db.prepare('DELETE FROM item_files WHERE item_id = ?').run(row.item_id as string);
-          this.markDirty(row.item_id as string);
-          report.recreated++;
-        }
-      }
+      this.removeMissing(
+        missing.map((r) => r.item_id as string),
+        report,
+      );
       const orphans = this.db
         .prepare('SELECT id FROM items WHERE deleted_at IS NULL AND id NOT IN (SELECT item_id FROM item_files)')
         .all();
@@ -941,26 +954,50 @@ export class Store extends EventEmitter {
     return report;
   }
 
-  /** Re-check specific files (used by the file watcher). */
+  /**
+   * Items whose tracked files vanished: trash them, or, when more than
+   * MAX_AUTO_DELETE vanish at once (a folder moved away), write the files
+   * again instead.
+   */
+  private removeMissing(ids: string[], report: ReconcileReport): void {
+    const recreate = ids.length > MAX_AUTO_DELETE;
+    for (const id of ids) {
+      this.db.prepare('DELETE FROM item_files WHERE item_id = ?').run(id);
+      const item = this.get(id);
+      if (!item || item.deletedAt) continue; // e.g. a subtask already trashed with its parent
+      if (recreate) {
+        this.markDirty(id);
+        report.recreated++;
+      } else {
+        this.applyRemove(id);
+        report.deleted++;
+      }
+    }
+  }
+
+  /**
+   * Re-check specific files (used by the file watcher). Files that exist are
+   * handled first, so a rename or move is followed before its old path counts
+   * as deleted (which would trash a task's subtasks with it).
+   */
   reconcilePaths(paths: string[]): ReconcileReport {
     const report: ReconcileReport = { imported: 0, updated: 0, recreated: 0, deleted: 0, errors: [] };
-    for (const rel of new Set(paths)) {
-      this.mutate(() => {
-        if (existsSync(join(this.vaultDir, rel))) {
-          this.reconcileFile(rel, report);
-          return;
-        }
-        const row = this.db.prepare('SELECT item_id FROM item_files WHERE path_key = ?').get(pathKey(rel));
-        if (!row) return;
-        const id = row.item_id as string;
-        this.db.prepare('DELETE FROM item_files WHERE item_id = ?').run(id);
-        const item = this.get(id);
-        if (item && !item.deletedAt) {
-          this.applyRemove(id);
-          report.deleted++;
-        }
-      });
+    const unique = [...new Set(paths)];
+    const gone: string[] = [];
+    for (const rel of unique) {
+      if (existsSync(join(this.vaultDir, rel))) this.mutate(() => this.reconcileFile(rel, report));
+      else gone.push(rel);
     }
+    if (gone.length === 0) return report;
+    this.mutate(() => {
+      const ids = new Set<string>();
+      for (const rel of gone) {
+        if (existsSync(join(this.vaultDir, rel))) continue;
+        const row = this.db.prepare('SELECT item_id FROM item_files WHERE path_key = ?').get(pathKey(rel));
+        if (row) ids.add(row.item_id as string);
+      }
+      this.removeMissing([...ids], report);
+    });
     return report;
   }
 
@@ -986,8 +1023,9 @@ export class Store extends EventEmitter {
         const current = this.fileRow(known.id);
         const stillThere = current && existsSync(join(this.vaultDir, current.path));
         if (!(current && stillThere && pathKey(current.path) !== pathKey(rel))) {
-          // The file was moved or renamed outside the app: follow it.
-          if (known.deletedAt) this.db.prepare('UPDATE items SET deleted_at = NULL WHERE id = ?').run(known.id);
+          // The file was moved or renamed outside the app: follow it (and bring back
+          // subtasks that were trashed when its old path vanished first).
+          if (known.deletedAt) this.applyRestore(known);
           this.db.prepare('DELETE FROM item_files WHERE item_id = ?').run(known.id);
           this.importInto(known.id, rel, parsed, hash);
           report.updated++;
