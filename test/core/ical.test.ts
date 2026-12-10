@@ -32,6 +32,16 @@ describe('iCalendar import', () => {
     assert.equal(warnings.length, 1);
   });
 
+  it('skips events on impossible dates or times, with a warning', () => {
+    for (const dtstart of ['DTSTART;VALUE=DATE:20260230', 'DTSTART:20260115T250000', 'DTSTART:20260115T106000Z']) {
+      const { items, warnings } = icsToItems(ics('BEGIN:VEVENT', 'UID:x', 'SUMMARY:Odd', dtstart, 'END:VEVENT'), TZ);
+      assert.deepEqual(items, [], dtstart);
+      assert.ok(warnings.some((w) => w.includes('is not a real date')), dtstart);
+    }
+    assert.equal(icsTime('20260230', { VALUE: 'DATE' }, TZ), null);
+    assert.equal(icsTime('20260228T235959', {}, TZ), '2026-02-28T23:59');
+  });
+
   it('reads durations', () => {
     assert.equal(parseDuration('PT1H30M'), 90);
     assert.equal(parseDuration('-PT15M'), -15);

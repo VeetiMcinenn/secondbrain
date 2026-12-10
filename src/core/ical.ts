@@ -12,7 +12,7 @@
 // zones), so repeating events keep their wall-clock time in other apps too.
 import { DateTime } from 'luxon';
 import { formatRRule, parseRRule, ALL_DAY_REMINDER_TIME } from './recurrence.ts';
-import { addDays, addMinutesLocal, isValidTimeZone, localToMs, msToLocal } from './time.ts';
+import { addDays, addMinutesLocal, isDate, isDateTime, isValidTimeZone, localToMs, msToLocal } from './time.ts';
 import type { Item, ItemInput } from './types.ts';
 
 // ── Reading ─────────────────────────────────────────────────────────
@@ -121,10 +121,19 @@ function zoneOf(tzid: string | undefined): string | null {
 export function icsTime(value: string, params: Record<string, string>, tz: string, warn?: (message: string) => void): string | null {
   const v = value.trim();
   let m = /^(\d{4})(\d{2})(\d{2})$/.exec(v);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  if (m) {
+    const date = `${m[1]}-${m[2]}-${m[3]}`;
+    if (isDate(date)) return date;
+    warn?.(`"${v}" is not a real date`);
+    return null;
+  }
   m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z?)$/i.exec(v);
   if (!m) return null;
   const local = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+  if (!isDateTime(local) || +(m[6] ?? 0) > 60) {
+    warn?.(`"${v}" is not a real date and time`);
+    return null;
+  }
   if (m[7]) return msToLocal(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)), tz);
   const zone = zoneOf(params.TZID);
   if (params.TZID && !zone) warn?.(`unknown time zone "${params.TZID}", read as ${tz}`);
