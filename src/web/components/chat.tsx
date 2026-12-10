@@ -1,17 +1,19 @@
 // #/ask: chat with the assistant. Replies can contain cards: lists of events
-// and tasks grouped by day, and items the assistant created (with Open and
-// Undo). Everything it mentions links to the item, or to the day in the
+// and tasks grouped by day, items the assistant created (with Open and
+// Undo), and removals or light changes it proposed, which happen only when
+// you press Confirm (then with Restore). Everything it mentions links to the item, or to the day in the
 // calendar for subscribed events. The conversation is kept on this device
 // (localStorage) until you start a new chat.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ChatEntry, ChatMessage, ChatPart, LightChange } from '../../core/chat.ts';
+import { MAX_USER_CHARS, type ChatEntry, type ChatMessage, type ChatPart, type LightChange } from '../../core/chat.ts';
 import type { ItemType } from '../../core/types.ts';
-import { api } from '../app/api.ts';
+import { api, ApiError } from '../app/api.ts';
 import { useI18n, type MessageKey } from '../app/i18n.ts';
 import { itemPath } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
 import { dueLabel, relativeDay, timeLabel, type Lang } from '../lib/format.ts';
 import { AiStatus } from './assistant.tsx';
+import { hue } from './hue.tsx';
 import { Icon, TYPE_ICON } from './Icon.tsx';
 import { MarkdownView } from './MarkdownView.tsx';
 import { TaskCheckbox } from './tasks.tsx';
@@ -20,10 +22,16 @@ const STORAGE_KEY = 'sb.chat.v1';
 /** How much of the conversation goes to the server with each message. */
 const SEND_LAST = 20;
 
+type ConfirmPart = Extract<ChatPart, { kind: 'confirm' }>;
+
+const textOf = (m: ChatMessage): string => m.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('\n');
+/** A message of yours the server would refuse (too long) never stays in the conversation. */
+const fits = (m: ChatMessage): boolean => m.role !== 'user' || textOf(m).length <= MAX_USER_CHARS;
+
 function loadChat(): ChatMessage[] {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as unknown;
-    return Array.isArray(data) ? (data as ChatMessage[]).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && Array.isArray(m.parts)) : [];
+    return Array.isArray(data) ? (data as ChatMessage[]).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && Array.isArray(m.parts)).filter(fits) : [];
   } catch {
     return [];
   }
@@ -46,7 +54,8 @@ export function ChatView() {
   const [messages, setMessages] = useState<ChatMessage[]>(loadChat);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** The last send's problem; without retry when the turn already changed something (or the message was refused). */
+  const [error, setError] = useState<{ text: string; retry: boolean; note?: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -80,17 +89,30 @@ export function ChatView() {
   const send = async (text: string, history = messages): Promise<void> => {
     const content = text.trim();
     if (!content || busy) return;
+    if (content.length > MAX_USER_CHARS) {
+      setError({ text: t('chat.tooLong', { n: MAX_USER_CHARS }), retry: false });
+      return;
+    }
     const mine: ChatMessage = { role: 'user', parts: [{ kind: 'text', text: content }], at: new Date().toISOString() };
-    const next = [...history, mine];
+    const next = [...history.filter(fits), mine];
     setMessages(next);
     setDraft('');
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ message: ChatMessage }>('POST', '/api/ai/chat', { messages: next.slice(-SEND_LAST) });
+      const res = await api<{ message: ChatMessage; error?: { code: 'provider' | 'steps'; message: string } }>('POST', '/api/ai/chat', { messages: next.slice(-SEND_LAST) });
       setMessages([...next, res.message]);
+      // The turn ended early but changed things: show what was done, and do not offer to repeat it.
+      if (res.error) setError({ text: res.error.code === 'steps' ? t('chat.tooManySteps') : res.error.message, retry: false, note: t('chat.partial') });
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof ApiError && err.status === 400) {
+        // Refused (e.g. too long): it leaves the conversation, and goes back to the text box.
+        setMessages(history);
+        setDraft(content);
+        setError({ text: err.message, retry: false });
+      } else {
+        setError({ text: (err as Error).message, retry: true });
+      }
     } finally {
       setBusy(false);
       input.current?.focus();
@@ -101,8 +123,12 @@ export function ChatView() {
   const retry = (): void => {
     const last = messages.at(-1);
     if (!last || last.role !== 'user') return;
-    const text = last.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('\n');
-    void send(text, messages.slice(0, -1));
+    void send(textOf(last), messages.slice(0, -1));
+  };
+
+  /** A confirmation card's new state (done or cancelled), kept with the conversation. */
+  const updatePart = (message: ChatMessage, index: number, part: ChatPart): void => {
+    setMessages((all) => all.map((m) => (m === message ? { ...m, parts: m.parts.map((p, i) => (i === index ? part : p)) } : m)));
   };
 
   const newChat = (): void => {
@@ -139,7 +165,9 @@ export function ChatView() {
             </div>
           </div>
         )}
-        {messages.map((m, i) => (m.role === 'user' ? <UserBubble key={i} message={m} /> : <AssistantMessage key={i} message={m} />))}
+        {messages.map((m, i) =>
+          m.role === 'user' ? <UserBubble key={i} message={m} /> : <AssistantMessage key={i} message={m} onUpdate={(index, part) => updatePart(m, index, part)} />,
+        )}
         {busy && (
           <div className="chat-row assistant">
             <Avatar />
@@ -154,10 +182,13 @@ export function ChatView() {
           <div className="chat-row assistant">
             <Avatar />
             <div className="chat-bubble error">
-              <p className="warn-text">{error}</p>
-              <button className="button ghost small" onClick={retry}>
-                {t('chat.retry')}
-              </button>
+              <p className="warn-text">{error.text}</p>
+              {error.note && <p className="muted small">{error.note}</p>}
+              {error.retry && (
+                <button className="button ghost small" onClick={retry}>
+                  {t('chat.retry')}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -207,28 +238,27 @@ function Avatar() {
 }
 
 function UserBubble({ message }: { message: ChatMessage }) {
-  const text = message.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('\n');
   return (
     <div className="chat-row user">
-      <div className="chat-bubble">{text}</div>
+      <div className="chat-bubble">{textOf(message)}</div>
     </div>
   );
 }
 
-function AssistantMessage({ message }: { message: ChatMessage }) {
+function AssistantMessage({ message, onUpdate }: { message: ChatMessage; onUpdate: (index: number, part: ChatPart) => void }) {
   return (
     <div className="chat-row assistant">
       <Avatar />
       <div className="chat-parts">
         {message.parts.map((part, i) => (
-          <Part key={i} part={part} />
+          <Part key={i} part={part} onUpdate={(next) => onUpdate(i, next)} />
         ))}
       </div>
     </div>
   );
 }
 
-function Part({ part }: { part: ChatPart }) {
+function Part({ part, onUpdate }: { part: ChatPart; onUpdate: (part: ChatPart) => void }) {
   if (part.kind === 'text') {
     return (
       <div className="chat-bubble">
@@ -240,6 +270,7 @@ function Part({ part }: { part: ChatPart }) {
   if (part.kind === 'created') return <CreatedCard id={part.id} itemType={part.itemType} title={part.title} />;
   if (part.kind === 'deleted') return <DeletedCard id={part.id} itemType={part.itemType} title={part.title} occurrence={part.occurrence} />;
   if (part.kind === 'lights') return <LightsCard changes={part.changes} warnings={part.warnings} />;
+  if (part.kind === 'confirm') return <ConfirmCard part={part} onUpdate={onUpdate} />;
   return null;
 }
 
@@ -376,6 +407,80 @@ function DeletedCard({ id, itemType, title, occurrence }: { id: string; itemType
         <div className="created-actions">
           <button className="button ghost small" onClick={restore}>
             <Icon name="undo" size={13} /> {t('chat.restore')}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Removals and light changes the assistant proposed: nothing happens until
+ * you press Confirm (one tap for all of them), and then the app makes them
+ * through its usual API, as if you had done it yourself.
+ */
+function ConfirmCard({ part, onUpdate }: { part: ConfirmPart; onUpdate: (part: ChatPart) => void }) {
+  const { t } = useI18n();
+  const s = useStore();
+  const [working, setWorking] = useState(false);
+  const deletes = part.actions.filter((a) => a.kind === 'delete');
+  const lights = part.actions.filter((a) => a.kind === 'lights');
+
+  if (part.status === 'done') {
+    return (
+      <>
+        {deletes.map((a, i) => (
+          <DeletedCard key={i} id={a.id} itemType={a.itemType} title={a.title} occurrence={a.occurrence} />
+        ))}
+        {lights.length > 0 && <LightsCard changes={lights.map((a) => a.change)} warnings={part.warnings} />}
+      </>
+    );
+  }
+
+  const confirm = async (): Promise<void> => {
+    setWorking(true);
+    const warnings: string[] = [];
+    for (const a of part.actions) {
+      if (a.kind === 'delete') {
+        const item = s.get(a.id);
+        if (!item || item.deletedAt) warnings.push(t('chat.confirm.gone', { title: a.title }));
+        else if (a.occurrence) store.update(a.id, { exdates: [...new Set([...item.exdates, a.occurrence])] });
+        else store.remove(a.id);
+      } else {
+        const result = await hue.confirmed(t, a.endpoint, a.id, a.command);
+        if (result === null) warnings.push(t('chat.confirm.failed', { name: a.change.what === 'all' ? t('chat.lights.all') : a.change.name }));
+        else warnings.push(...result);
+      }
+    }
+    setWorking(false);
+    onUpdate({ ...part, status: 'done', warnings: warnings.slice(0, 5) });
+  };
+
+  const line = (a: ConfirmPart['actions'][number]): string => {
+    if (a.kind === 'delete') return a.occurrence ? t('chat.confirm.deleteOne', { title: a.title }) : t('chat.confirm.delete', { title: a.title });
+    const c = a.change;
+    const name = c.what === 'all' ? t('chat.lights.all') : c.name;
+    if (c.what === 'scene') return `${name}: ${t('chat.lights.scene', { scene: c.scene ?? '' })}`;
+    return `${name}: ${c.on === false ? t('chat.lights.off') : c.brightness !== null ? t('chat.lights.onAt', { n: c.brightness }) : t('chat.lights.on')}`;
+  };
+  const cancelled = part.status === 'cancelled';
+  return (
+    <section className={`chat-card confirm-card${cancelled ? ' gone' : ''}`}>
+      <h4>
+        <Icon name={deletes.length ? 'trash' : 'bulb'} size={13} /> {cancelled ? t('chat.confirm.cancelled') : t('chat.confirm.title')}
+      </h4>
+      <ul>
+        {part.actions.map((a, i) => (
+          <li key={i}>{cancelled ? <s>{line(a)}</s> : line(a)}</li>
+        ))}
+      </ul>
+      {!cancelled && (
+        <div className="created-actions">
+          <button className="button primary small" onClick={() => void confirm()} disabled={working}>
+            {t('chat.confirm.ok')}
+          </button>
+          <button className="button ghost small" onClick={() => onUpdate({ ...part, status: 'cancelled' })} disabled={working}>
+            {t('chat.confirm.cancel')}
           </button>
         </div>
       )}

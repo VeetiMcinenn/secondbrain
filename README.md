@@ -271,16 +271,27 @@ provider (see [Configuration](#configuration)), it can:
   - It **removes** events, tasks and notes when you ask: *Poista torstain
     salitreeni*. From a repeating event it removes only the occurrence you
     mean (the rest of the series stays) unless you say all of them, and when
-    more than one item could be meant it asks first. Removed items go to the
-    trash; the card has *Restore*. Events from subscribed calendars (Sisu,
-    iPhone) are read-only and are never removed.
+    more than one item could be meant it asks first. Nothing is removed until
+    you press *Confirm* on its card; then the items go to the trash and the
+    card has *Restore*. Events from subscribed calendars (Sisu, iPhone) are
+    read-only and are never removed.
   - With [Philips Hue](#philips-hue-lights-optional) set up, it **controls
     your lights**: *Turn off the living room*, *laita työhuoneeseen lämmin
     valo 40 %*, *make the couch lamp blue*, *Rentoutuminen olohuoneeseen*,
     *all lights off*. Rooms, zones and single lights by name; on/off,
-    brightness, warm/neutral/cool white, colours by name, and scenes. A card
-    shows what changed, and warns when a bulb did not answer. The lights only
-    respond while the laptop is at home, like the Lights page.
+    brightness, warm/neutral/cool white, colours by name, and scenes. The
+    changes wait for one tap on *Confirm* (one card for all the changes in a
+    reply); the card then shows what changed, and warns when a bulb did not
+    answer. The lights only respond while the laptop is at home, like the
+    Lights page.
+  - **Safety:** removals and light changes always wait for your *Confirm*,
+    so text inside a note or a subscribed calendar cannot make the assistant
+    delete things or switch lights on its own; it also only acts on items a
+    lookup returned or an earlier card showed. One answer runs at most 10
+    tool calls per step and 20 in all. If the provider fails after something
+    was added, the cards still appear (with *Undo*) and *Try again* is not
+    offered, so nothing is added twice. A message over 4000 characters is
+    refused and goes back to the text box.
   - **Everything it mentions is a link inside the app**: a click opens the
     item, or for a subscribed event its day in the calendar. Links to items
     that do not exist are turned into plain text, so it cannot point you to
