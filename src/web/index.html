@@ -14,6 +14,11 @@
     <script>
       // Set the theme before first paint to avoid a flash.
       document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      // …and the style chosen on this device (see app/style.ts).
+      try {
+        var style = localStorage.getItem('sb.style.v1');
+        if (style && style !== 'classic') document.documentElement.dataset.style = style;
+      } catch (e) {}
     </script>
   </head>
   <body>
