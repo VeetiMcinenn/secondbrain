@@ -1033,11 +1033,11 @@ li.create .picker-label {
   align-items: center;
   justify-content: center;
   z-index: 100;
-  padding: 16px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
 }
 .modal-backdrop.top {
   align-items: flex-start;
-  padding-top: 14vh;
+  padding-top: max(14vh, calc(16px + env(safe-area-inset-top)));
 }
 .modal {
   width: min(560px, 100%);
@@ -1121,7 +1121,7 @@ input.picker-input {
 
 .toasts {
   position: fixed;
-  bottom: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;

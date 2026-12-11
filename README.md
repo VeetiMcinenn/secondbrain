@@ -249,8 +249,10 @@ closes the topmost one, and focus returns to where it was.
 - **Styles**: Settings → Style (or `Ctrl+K` → *Style: …*) changes the whole
   look. The choice is saved on each device, so the laptop and the phone can
   look different. The fonts are bundled, so every style works offline.
-  On the phone the style also covers the top bar, the menu and the
-  status bar colour.
+  On the phone the style also covers the top bar and the menu. Added to the
+  iPhone home screen, the app fills the whole screen, under the clock and
+  the Dynamic Island (iOS then shows the clock in white, which suits the dark
+  styles; remove and re-add the app after updating to get this).
   - *Classic*: the original look; follows the Theme setting.
   - *Daylight*: Today opens with the day drawn on a strip of real daylight
     (sunrise and sunset worked out on the device for your weather place, else
