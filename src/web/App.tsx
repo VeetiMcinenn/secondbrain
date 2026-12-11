@@ -10,9 +10,12 @@ import { CommandPalette } from './components/CommandPalette.tsx';
 import { ExternalEventDialog } from './components/external.tsx';
 import { ItemView } from './components/ItemView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
-import { Toasts } from './components/ui.tsx';
+import { Kbd, Toasts } from './components/ui.tsx';
 import { viaRemote } from './components/remote.tsx';
+import { useStyle } from './app/style.ts';
+import { useNow } from './app/hooks.ts';
 import { gotoMode } from './lib/goto.ts';
+import { placeForSun, schemeFor, STYLE_SCHEME } from './lib/styles.ts';
 import { rememberVisit } from './lib/recent.ts';
 import { InboxView } from './views/InboxView.tsx';
 import { CapturePage, SettingsView, ShortcutHelp, TrashView } from './views/misc.tsx';
@@ -25,17 +28,53 @@ export const routes: Record<string, (route: Route) => ReactNode> = {};
 /** Extra "g <key>" shortcuts registered by later milestones. */
 export const gotoKeys: Record<string, string> = { t: '/', i: '/inbox', n: '/notes', s: '/settings' };
 
-function useTheme(setting: unknown): void {
+/** Puts the style (per device) and light/dark on <html>; Daylight follows the sun. */
+function useAppearance(theme: unknown, settings: Record<string, unknown>, date: string): void {
+  const style = useStyle();
+  const sky = STYLE_SCHEME[style] === 'sky';
+  const now = useNow(sky ? 60_000 : 3_600_000);
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const theme = setting === 'light' || setting === 'dark' ? setting : media.matches ? 'dark' : 'light';
-      document.documentElement.dataset.theme = theme;
-    };
-    apply();
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [setting]);
+    const change = () => setSystemDark(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const place = sky ? placeForSun(settings) : null;
+  const scheme = schemeFor({ style, theme, systemDark, now, date, place });
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = scheme;
+    if (style === 'classic') delete root.dataset.style;
+    else root.dataset.style = style;
+  }, [scheme, style]);
+}
+
+/** The key hints along the bottom (shown by the Console style only). */
+function KeyBar() {
+  const { t } = useI18n();
+  return (
+    <footer className="key-bar" aria-hidden="true">
+      <span>
+        <Kbd>C</Kbd> {t('keybar.capture')}
+      </span>
+      <span>
+        <Kbd>Ctrl K</Kbd> {t('keybar.palette')}
+      </span>
+      <span>
+        <Kbd>G</Kbd> {t('keybar.goto')}
+      </span>
+      <span>
+        <Kbd>/</Kbd> {t('keybar.search')}
+      </span>
+      <span>
+        <Kbd>N</Kbd> {t('keybar.new')}
+      </span>
+      <span>
+        <Kbd>?</Kbd> {t('keybar.help')}
+      </span>
+    </footer>
+  );
 }
 
 function View({ route }: { route: Route }) {
@@ -60,7 +99,7 @@ export function App() {
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
   const [goto] = useState(() => gotoMode(1500));
-  useTheme(s.settings.theme);
+  useAppearance(s.settings.theme, s.settings, s.today());
 
   // #/new?title=… (from a ghost link): create the note, then open it.
   useEffect(() => {
@@ -135,6 +174,7 @@ export function App() {
         )}
         <View route={route} />
       </main>
+      <KeyBar />
       {capture && <CaptureDialog onClose={() => setCapture(false)} />}
       <ExternalEventDialog />
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
