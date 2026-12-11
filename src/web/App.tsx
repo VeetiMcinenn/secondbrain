@@ -47,6 +47,18 @@ function useAppearance(theme: unknown, settings: Record<string, unknown>, date: 
     root.dataset.theme = scheme;
     if (style === 'classic') delete root.dataset.style;
     else root.dataset.style = style;
+    // Colour the phone's status bar like the style's top bar.
+    const css = getComputedStyle(root);
+    const color = (css.getPropertyValue('--bar-solid') || css.getPropertyValue('--bg')).trim();
+    if (!color) return;
+    const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+    metas.forEach((m, i) => {
+      if (i > 0) m.remove();
+      else {
+        m.removeAttribute('media');
+        m.content = color;
+      }
+    });
   }, [scheme, style]);
 }
 
