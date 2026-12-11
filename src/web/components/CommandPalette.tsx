@@ -7,6 +7,8 @@ import { moveSelection } from '../app/keys.ts';
 import { itemPath, navigate, type Route } from '../app/router.ts';
 import { store, useStore } from '../app/store.ts';
 import { toast } from '../app/toasts.ts';
+import { getStyle, setStyle } from '../app/style.ts';
+import { STYLE_IDS } from '../lib/styles.ts';
 import { dayLabel, dueLabel, itemLabel, timeLabel } from '../lib/format.ts';
 import { paletteEntries, type Command, type PaletteEntry } from '../lib/palette.ts';
 import { recentIds } from '../lib/recent.ts';
@@ -112,6 +114,16 @@ function useCommands(ctx: PaletteContext): AppCommand[] {
       icon: 'eye',
       run: () => store.updateSettings({ theme: dark ? 'light' : 'dark' }),
     });
+    for (const id of STYLE_IDS) {
+      if (id === getStyle()) continue;
+      list.push({
+        id: `style-${id}`,
+        label: t('palette.style', { name: t(`style.${id}` as MessageKey) }),
+        keywords: [other.t('palette.style', { name: other.t(`style.${id}` as MessageKey) }), 'style', 'tyyli', 'theme', 'teema', id],
+        icon: 'eye',
+        run: () => setStyle(id),
+      });
+    }
     list.push({
       id: 'language',
       label: t('palette.language'),
@@ -123,7 +135,7 @@ function useCommands(ctx: PaletteContext): AppCommand[] {
     for (const provider of commandProviders) list.push(...provider(ctx, { t, typeName, lang }, other));
     const seen = new Set<string>();
     return list.filter((c) => !seen.has(c.id) && !!seen.add(c.id));
-  }, [s.version, ctx.route, lang, s.settings.theme]);
+  }, [s.version, ctx.route, lang, s.settings.theme, getStyle()]);
 }
 
 export function CommandPalette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => void }) {

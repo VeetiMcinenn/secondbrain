@@ -18,10 +18,47 @@ import { CommuteSettings } from '../components/commute.tsx';
 import { RemoteSettings } from '../components/remote.tsx';
 import { SystemSettings } from '../components/system.tsx';
 import { ago } from '../lib/format.ts';
+import { setStyle, useStyle } from '../app/style.ts';
+import { STYLE_IDS, STYLE_SCHEME, STYLE_SWATCH } from '../lib/styles.ts';
+import type { MessageKey } from '../app/i18n.ts';
+
+/** The style picker: one card per style with its colours; saved on this device. */
+function StyleSetting() {
+  const { t } = useI18n();
+  const style = useStyle();
+  return (
+    <div className="setting style-setting">
+      <span>{t('settings.style')}</span>
+      <div className="style-cards" role="radiogroup" aria-label={t('settings.style')}>
+        {STYLE_IDS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={style === id}
+            className={`style-card${style === id ? ' active' : ''}`}
+            data-preview={id}
+            onClick={() => setStyle(id)}
+          >
+            <span className="style-swatch" aria-hidden="true">
+              {STYLE_SWATCH[id].map((c, i) => (
+                <i key={i} style={{ background: c }} />
+              ))}
+            </span>
+            <b>{t(`style.${id}` as MessageKey)}</b>
+            <span className="muted small">{t(`style.${id}.text` as MessageKey)}</span>
+          </button>
+        ))}
+      </div>
+      <p className="muted small style-hint">{t('settings.styleHint')}</p>
+    </div>
+  );
+}
 
 export function SettingsView() {
   const s = useStore();
   const { t } = useI18n();
+  const style = useStyle();
   const choice = (key: string, options: [string | number, string][]) => (
     <div className="segmented">
       {options.map(([value, label]) => (
@@ -45,13 +82,18 @@ export function SettingsView() {
             ['fi', 'Suomi'],
           ])}
         </div>
+        <StyleSetting />
         <div className="setting">
           <span>{t('settings.theme')}</span>
-          {choice('theme', [
-            ['system', t('settings.system')],
-            ['light', t('settings.light')],
-            ['dark', t('settings.dark')],
-          ])}
+          {STYLE_SCHEME[style] === 'setting' ? (
+            choice('theme', [
+              ['system', t('settings.system')],
+              ['light', t('settings.light')],
+              ['dark', t('settings.dark')],
+            ])
+          ) : (
+            <span className="muted small">{t(STYLE_SCHEME[style] === 'sky' ? 'settings.themeSky' : 'settings.themeDark')}</span>
+          )}
         </div>
         <div className="setting">
           <span>{t('settings.staleDays')}</span>

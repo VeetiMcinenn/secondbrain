@@ -9,6 +9,8 @@ import { useI18n, type MessageKey } from '../app/i18n.ts';
 import { useStore } from '../app/store.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { ItemRow } from '../components/ui.tsx';
+import { DaylightStrip } from '../components/daylight.tsx';
+import { useStyle } from '../app/style.ts';
 import { ago, longDate, weekLabel } from '../lib/format.ts';
 import { layoutPrefs, moveSection, parseLayout, resolveLayout, type Layout } from '../lib/today.ts';
 
@@ -79,6 +81,7 @@ export function TodayView() {
   const today = s.today();
   const layout = useTodayLayout();
   const [customizing, setCustomizing] = useState(false);
+  const style = useStyle();
   const sections = layout.order.map((key) => todaySections.find((x) => x.key === key)).filter((x): x is TodayPart => !!x && layout.visible.has(x.key));
   const chips = todayChips.filter((c) => layout.visible.has(c.key));
   const [first, ...rest] = sections;
@@ -91,6 +94,9 @@ export function TodayView() {
   return (
     <div className="view today">
       <header className="view-header today-header">
+        <span className="today-daynum" aria-hidden="true">
+          {Number(today.slice(8, 10))}
+        </span>
         <h1>{longDate(today, lang)}</h1>
         <span className="subtitle">{weekLabel(today, lang)}</span>
         <span className="spacer" />
@@ -99,6 +105,7 @@ export function TodayView() {
         </button>
       </header>
       {customizing && <Customize layout={layout} onClose={() => setCustomizing(false)} />}
+      {(style === 'daylight' || style === 'aurora') && <DaylightStrip />}
       {chips.length > 0 && (
         <div className="today-chips">
           {chips.map((chip) => (
