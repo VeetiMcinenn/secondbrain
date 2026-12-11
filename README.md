@@ -171,8 +171,8 @@ closes the topmost one, and focus returns to where it was.
 - **Command palette** (`Ctrl+K`): type a few letters of anything to jump
   there: items (recently opened first), views, `#tags`, or a date (`pe`,
   `15.12.`, `huomenna 14`) to open the calendar on that day. Start with `>`
-  to list only actions: new note/task/event/…, capture, switch theme or
-  language, and on an item page *mark done*, *copy link*, *everything linked
+  to list only actions: new note/task/event/…, capture, switch theme, style
+  (`Style: Console`…) or language, and on an item page *mark done*, *copy link*, *everything linked
   with this* and *move to trash*. The last row always searches everything
   for what you typed. Commands answer to Finnish and English names.
 - **Search** (`/`): full-text search over titles, text and tags, ranked with
@@ -240,12 +240,30 @@ closes the topmost one, and focus returns to where it was.
   the Today page, and course pages list the course's exams and timetable.
   Set the kind of any course event (lecture, exercise session, exam,
   other) on its page.
-- **Settings**: language (Finnish / English / follow the browser), theme
-  (light / dark / system) and after how many days the weekly review calls
+- **Settings**: language (Finnish / English / follow the browser), style,
+  theme (light / dark / system) and after how many days the weekly review calls
   an undated task stale. Dates are always day.month.year with a 24-hour
   clock, weeks start on Monday and show ISO week numbers. Settings also
   holds the commute's starting point, the AI assistant's and Philips Hue's
   status, calendar subscriptions and import/export (below).
+- **Styles**: Settings → Style (or `Ctrl+K` → *Style: …*) changes the whole
+  look. The choice is saved on each device, so the laptop and the phone can
+  look different. The fonts are bundled, so every style works offline.
+  - *Classic*: the original look; follows the Theme setting.
+  - *Daylight*: Today opens with the day drawn on a strip of real daylight
+    (sunrise and sunset worked out on the device for your weather place, else
+    the commute start, else Helsinki), with your events, HSL trips and now on
+    it. The app is light while the sun is up and dark after sunset.
+  - *Swiss*: bold type on a strict grid, black, white and one red, with a big
+    day number on Today; follows the Theme setting.
+  - *Console*: monospace on true black with one red accent, and the main keys
+    along the bottom of the screen (hidden on the phone).
+  - *Aurora*: deep navy with a soft northern-lights glow and the daylight strip
+    on Today.
+  - *Neon*: bright colours on black, rounded rows, and a rail of icons instead
+    of the full sidebar on a wide screen.
+  - *Glass*: frosted panels over a dim colour field (less blur on the phone).
+  Console, Aurora, Neon and Glass are dark only.
 
 ### The AI assistant (optional)
 
@@ -802,6 +820,9 @@ runs.
 
 - Two-way calendar sync (CalDAV). Subscriptions are read-only; export with
   `.ics`.
+- Style extras: syncing the style between devices (each device keeps its
+  own), custom colours or fonts, a light version of the dark-only styles, and
+  a Glass background that follows the time of day or the Hue scene.
 - Phone access without the laptop. There is no cloud copy, so the laptop
   has to be awake; a small always-on computer at home (such as a Raspberry
   Pi) could run the app instead. There is no list of signed-in devices (sign
