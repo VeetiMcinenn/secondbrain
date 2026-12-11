@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Home-screen app on iOS: draw edge to edge, under the status bar and the
+         Dynamic Island (the top bar pads itself with safe-area-inset-top).
+         iOS then always draws the clock and battery in white. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Second Brain" />
     <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#17181b" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="Your local-first second brain: notes, tasks, calendar and studies." />
